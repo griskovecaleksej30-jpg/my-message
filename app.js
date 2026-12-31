@@ -9,45 +9,36 @@ function loadScript(src) {
 }
 
 let db, auth, myUid, myProfile;
-let activePeerUid = null, activePeerProfile = null, currentChatId = null, currentChatRef = null;
+let activePeerUid = null, activePeerProfile = null, activeGroupId = null, activeGroupData = null;
+let currentChatId = null, currentChatRef = null;
 let viewedPeerUid = null, viewedPeerProfile = null;
 let regAvatarBase64 = "", editAvatarBase64 = "";
-let editingMsgKey = null;
+let editingMsgKey = null, contextMsgKey = null, contextMsgText = "", contextMsgIsMine = false, contextMsgIsText = false;
 let friendsCache = {};
 let chatsCache = {};
 let currentMainTab = 'chats';
-let lastMainTabBeforeSubscreen = 'chats';
 let searchDebounceTimer = null;
 
 // --- Кэширование профилей и фотографий ---
 const PROFILE_CACHE_KEY = 'messenger_profiles_cache_v1';
-const PROFILE_CACHE_TTL = 1000 * 60 * 30; // 30 минут
+const PROFILE_CACHE_TTL = 1000 * 60 * 30;
 let profileCache = {};
 
 function loadProfileCache() {
   try {
     const raw = localStorage.getItem(PROFILE_CACHE_KEY);
     if (raw) profileCache = JSON.parse(raw) || {};
-  } catch (e) {
-    profileCache = {};
-  }
+  } catch (e) { profileCache = {}; }
 }
-
 function saveProfileCache() {
-  try {
-    localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profileCache));
-  } catch (e) {
-    // Если localStorage переполнен — очищаем старые записи
-    profileCache = {};
-  }
+  try { localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profileCache)); }
+  catch (e) { profileCache = {}; }
 }
-
 function cacheUserProfile(uid, profile) {
   if (!uid || !profile) return;
   profileCache[uid] = { data: profile, cachedAt: Date.now() };
   saveProfileCache();
 }
-
 async function getUserProfileCached(uid, forceRefresh = false) {
   if (!uid) return { name: 'Пользователь', username: 'user', avatar: '' };
   const entry = profileCache[uid];
@@ -59,14 +50,13 @@ async function getUserProfileCached(uid, forceRefresh = false) {
   cacheUserProfile(uid, data);
   return data;
 }
-
 window.clearAppCache = () => {
   profileCache = {};
   localStorage.removeItem(PROFILE_CACHE_KEY);
   alert("Кэш профилей и фотографий очищен");
 };
 
-// --- Показать / скрыть пароль ---
+// --- Пароль: показать / скрыть ---
 window.togglePasswordVisibility = (inputId, btn) => {
   const input = document.getElementById(inputId);
   if (!input) return;
@@ -75,10 +65,7 @@ window.togglePasswordVisibility = (inputId, btn) => {
   if (btn) btn.textContent = isPass ? '🙈' : '👁';
 };
 
-// Преобразование username в служебный email для Firebase Email/Password Auth
-function usernameToEmail(username) {
-  return username + "@messenger.local";
-}
+function usernameToEmail(username) { return username + "@messenger.local"; }
 
 window.switchAuthMode = (mode) => {
   document.getElementById('reg-error').textContent = "";
@@ -90,8 +77,7 @@ window.switchAuthMode = (mode) => {
 
 function formatTime(ts) {
   if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
 function renderAvatar(el, profile) {
@@ -143,32 +129,84 @@ window.handleEditAvatar = (e) => {
   });
 };
 
-// Тема и акцент
-function loadPreferences() {
-  const theme = localStorage.getItem('app_theme') || 'dark';
-  document.body.classList.toggle('light', theme === 'light');
-  document.getElementById('theme-toggle-btn').textContent = theme === 'light' ? 'Светлая' : 'Тёмная';
-  const acc = JSON.parse(localStorage.getItem('app_accent') || 'null');
-  if (acc) {
-    document.documentElement.style.setProperty('--accent', acc.accent);
-    document.documentElement.style.setProperty('--accent-dark', acc.dark);
-    document.documentElement.style.setProperty('--msg-mine', acc.mine);
-  }
-}
-
-window.toggleTheme = () => {
-  const isLight = document.body.classList.toggle('light');
-  localStorage.setItem('app_theme', isLight ? 'light' : 'dark');
-  document.getElementById('theme-toggle-btn').textContent = isLight ? 'Светлая' : 'Тёмная';
+// --- Тема и расширенный выбор цветов акцента ---
+let themeState = {
+  mode: 'dark',
+  bg: '#0f1412',
+  accent: '#22c55e',
+  dark: '#16a34a',
+  msgMine: '#1b5e38'
 };
 
-window.setAccent = (accent, dark, mine, el) => {
-  document.documentElement.style.setProperty('--accent', accent);
-  document.documentElement.style.setProperty('--accent-dark', dark);
-  document.documentElement.style.setProperty('--msg-mine', mine);
-  localStorage.setItem('app_accent', JSON.stringify({ accent, dark, mine }));
-  document.querySelectorAll('.accent-dot').forEach(d => d.classList.remove('active'));
+function syncThemeUI() {
+  document.body.classList.toggle('light', themeState.mode === 'light');
+  document.documentElement.style.setProperty('--bg', themeState.bg);
+  document.documentElement.style.setProperty('--accent', themeState.accent);
+  document.documentElement.style.setProperty('--accent-dark', themeState.dark);
+  document.documentElement.style.setProperty('--msg-mine', themeState.msgMine);
+
+  document.getElementById('mode-dark-btn').classList.toggle('active', themeState.mode === 'dark');
+  document.getElementById('mode-light-btn').classList.toggle('active', themeState.mode === 'light');
+  document.getElementById('slot-bg-preview').style.background = themeState.bg;
+  document.getElementById('slot-accent-preview').style.background = themeState.accent;
+  document.getElementById('slot-msg-preview').style.background = themeState.msgMine;
+  document.getElementById('picker-bg').value = themeState.bg;
+  document.getElementById('picker-accent').value = themeState.accent;
+  document.getElementById('picker-msg').value = themeState.msgMine;
+  document.getElementById('hex-input').value = themeState.accent.toUpperCase();
+}
+
+function loadPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('app_theme_v2') || 'null');
+    if (saved) themeState = { ...themeState, ...saved };
+  } catch (e) {}
+  syncThemeUI();
+}
+
+function savePreferences() {
+  localStorage.setItem('app_theme_v2', JSON.stringify(themeState));
+  syncThemeUI();
+}
+
+window.setThemeMode = (mode) => {
+  themeState.mode = mode;
+  if (mode === 'light' && themeState.bg === '#0f1412') themeState.bg = '#f1f6f3';
+  if (mode === 'dark' && themeState.bg === '#f1f6f3') themeState.bg = '#0f1412';
+  savePreferences();
+};
+
+window.applyPresetTheme = (bg, accent, dark, msgMine, el) => {
+  themeState.bg = themeState.mode === 'light' ? '#f1f6f3' : bg;
+  themeState.accent = accent;
+  themeState.dark = dark;
+  themeState.msgMine = msgMine;
+  document.querySelectorAll('.preset-ring').forEach(r => r.classList.remove('active'));
   if (el) el.classList.add('active');
+  savePreferences();
+};
+
+window.onCustomColorChange = () => {
+  themeState.bg = document.getElementById('picker-bg').value;
+  themeState.accent = document.getElementById('picker-accent').value;
+  themeState.msgMine = document.getElementById('picker-msg').value;
+  themeState.dark = themeState.accent;
+  savePreferences();
+};
+
+window.onHexInputChange = () => {
+  let val = document.getElementById('hex-input').value.trim();
+  if (!val.startsWith('#')) val = '#' + val;
+  if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+    themeState.accent = val;
+    themeState.dark = val;
+    savePreferences();
+  }
+};
+
+window.resetThemeDefaults = () => {
+  themeState = { mode: 'dark', bg: '#0f1412', accent: '#22c55e', dark: '#16a34a', msgMine: '#1b5e38' };
+  savePreferences();
 };
 
 async function initApp() {
@@ -212,16 +250,8 @@ window.registerUser = async () => {
   const password = document.getElementById('passInput').value;
   const errBox = document.getElementById('reg-error');
   errBox.textContent = "";
-
-  if (!name || rawUser.length < 3) {
-    errBox.textContent = "Введи имя и ник (минимум 3 латинские буквы или цифры)";
-    return;
-  }
-  if (!password || password.length < 6) {
-    errBox.textContent = "Пароль должен быть не короче 6 символов";
-    return;
-  }
-
+  if (!name || rawUser.length < 3) { errBox.textContent = "Введи имя и ник (мин. 3 символа)"; return; }
+  if (!password || password.length < 6) { errBox.textContent = "Пароль должен быть не короче 6 символов"; return; }
   try {
     const cred = await auth.createUserWithEmailAndPassword(usernameToEmail(rawUser), password);
     myUid = cred.user.uid;
@@ -232,11 +262,7 @@ window.registerUser = async () => {
     document.getElementById('reg-screen').classList.add('hidden');
     startMainApp();
   } catch (e) {
-    if (e.code === 'auth/email-already-in-use') {
-      errBox.textContent = "Этот @username уже занят! Попробуй войти.";
-    } else {
-      errBox.textContent = "Ошибка регистрации: " + e.message;
-    }
+    errBox.textContent = e.code === 'auth/email-already-in-use' ? "Этот @username уже занят!" : ("Ошибка: " + e.message);
   }
 };
 
@@ -245,21 +271,14 @@ window.loginUser = async () => {
   const password = document.getElementById('loginPassInput').value;
   const errBox = document.getElementById('reg-error');
   errBox.textContent = "";
-
-  if (rawUser.length < 3 || !password) {
-    errBox.textContent = "Введи имя пользователя и пароль";
-    return;
-  }
-
+  if (rawUser.length < 3 || !password) { errBox.textContent = "Введи имя пользователя и пароль"; return; }
   try {
     const cred = await auth.signInWithEmailAndPassword(usernameToEmail(rawUser), password);
     myUid = cred.user.uid;
     myProfile = await getUserProfileCached(myUid, true);
     document.getElementById('reg-screen').classList.add('hidden');
     startMainApp();
-  } catch (e) {
-    errBox.textContent = "Неверный ник или пароль";
-  }
+  } catch (e) { errBox.textContent = "Неверный ник или пароль"; }
 };
 
 window.loginWithGoogle = async () => {
@@ -271,7 +290,6 @@ window.loginWithGoogle = async () => {
     myUid = cred.user.uid;
     const userRef = db.ref('users/' + myUid);
     const snap = await userRef.once('value');
-
     if (snap.exists()) {
       myProfile = snap.val();
     } else {
@@ -279,32 +297,20 @@ window.loginWithGoogle = async () => {
       const emailPrefix = (cred.user.email || "user").split('@')[0];
       let candidate = emailPrefix.toLowerCase().replace(/[^a-z0-9_]/g, '');
       if (candidate.length < 3) candidate = "user_" + myUid.slice(0, 5).toLowerCase();
-
       let finalUser = candidate;
-      let tx = await db.ref('usernames/' + finalUser).transaction((cur) => cur === null ? myUid : undefined);
+      const tx = await db.ref('usernames/' + finalUser).transaction((cur) => cur === null ? myUid : undefined);
       if (!tx.committed) {
         finalUser = candidate + "_" + myUid.slice(0, 4).toLowerCase();
         await db.ref('usernames/' + finalUser).set(myUid);
       }
-
-      myProfile = {
-        name: baseName,
-        username: finalUser,
-        avatar: cred.user.photoURL || ""
-      };
+      myProfile = { name: baseName, username: finalUser, avatar: cred.user.photoURL || "" };
       await userRef.set(myProfile);
     }
     cacheUserProfile(myUid, myProfile);
     document.getElementById('reg-screen').classList.add('hidden');
     startMainApp();
   } catch (e) {
-    if (e.code === 'auth/popup-closed-by-user') {
-      errBox.textContent = "Окно входа закрыто";
-    } else if (e.code === 'auth/operation-not-allowed') {
-      errBox.textContent = "Включи Google в Firebase Console (Authentication → Sign-in method)";
-    } else {
-      errBox.textContent = "Ошибка входа через Google: " + e.message;
-    }
+    errBox.textContent = "Ошибка входа через Google: " + e.message;
   }
 };
 
@@ -312,6 +318,7 @@ window.logoutUser = async () => {
   if (currentChatRef) currentChatRef.off();
   currentChatRef = null;
   activePeerUid = null;
+  activeGroupId = null;
   await auth.signOut();
   document.getElementById('main-app').classList.add('hidden');
   document.getElementById('chat-screen').classList.add('hidden');
@@ -321,15 +328,22 @@ window.logoutUser = async () => {
 
 function startMainApp() {
   document.getElementById('main-app').classList.remove('hidden');
-  fillMyProfileEditor();
+  renderYouTubeProfile();
   listenFriends();
   listenUserChats();
-  if (typeof window.listenIncomingAndHistoryCalls === 'function') {
-    window.listenIncomingAndHistoryCalls();
-  }
+  if (typeof window.listenGroups === 'function') window.listenGroups();
+  if (typeof window.initPeerCalls === 'function') window.initPeerCalls();
+  if (typeof window.listenIncomingAndHistoryCalls === 'function') window.listenIncomingAndHistoryCalls();
 }
 
-function fillMyProfileEditor() {
+// --- Профиль в стиле YouTube ---
+function renderYouTubeProfile() {
+  renderAvatar(document.getElementById('yt-avatar'), myProfile);
+  document.getElementById('yt-name').textContent = myProfile.name || "Пользователь";
+  document.getElementById('yt-username').textContent = '@' + (myProfile.username || "user");
+}
+
+window.openEditProfileModal = () => {
   document.getElementById('editNameInput').value = myProfile.name || "";
   document.getElementById('editUserInput').value = myProfile.username || "";
   editAvatarBase64 = myProfile.avatar || "";
@@ -343,33 +357,30 @@ function fillMyProfileEditor() {
     span.textContent = (myProfile.name && myProfile.name[0]) ? myProfile.name[0].toUpperCase() : "?";
     preview.replaceChildren(span, inputEl);
   }
-}
+  document.getElementById('edit-profile-panel').classList.remove('hidden');
+};
+window.closeEditProfileModal = () => {
+  document.getElementById('edit-profile-panel').classList.add('hidden');
+};
 
 window.saveMyProfile = async () => {
   const name = document.getElementById('editNameInput').value.trim();
   const newUser = document.getElementById('editUserInput').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
   const status = document.getElementById('profile-save-msg');
-  if (!name || newUser.length < 3) {
-    status.textContent = "Имя и ник (мин. 3 символа) обязательны";
-    return;
-  }
+  if (!name || newUser.length < 3) { status.textContent = "Имя и ник обязательны"; return; }
   try {
     if (newUser !== myProfile.username) {
       const tx = await db.ref('usernames/' + newUser).transaction((cur) => cur === null ? myUid : undefined);
-      if (!tx.committed) {
-        status.textContent = "Этот @username уже занят";
-        return;
-      }
+      if (!tx.committed) { status.textContent = "Этот @username уже занят"; return; }
       await db.ref('usernames/' + myProfile.username).remove();
     }
     myProfile = { name, username: newUser, avatar: editAvatarBase64 };
     await db.ref('users/' + myUid).set(myProfile);
     cacheUserProfile(myUid, myProfile);
+    renderYouTubeProfile();
     status.textContent = "Профиль сохранён ✓";
-    setTimeout(() => status.textContent = "", 2500);
-  } catch (e) {
-    status.textContent = "Ошибка: " + e.message;
-  }
+    setTimeout(() => { status.textContent = ""; closeEditProfileModal(); }, 1000);
+  } catch (e) { status.textContent = "Ошибка: " + e.message; }
 };
 
 // Навигация
@@ -384,12 +395,13 @@ window.switchMainTab = (tab) => {
 window.switchChatsTab = (tab) => {
   document.getElementById('tab-chats').classList.toggle('active', tab === 'chats');
   document.getElementById('tab-friends').classList.toggle('active', tab === 'friends');
+  document.getElementById('tab-groups').classList.toggle('active', tab === 'groups');
   document.getElementById('chat-list').classList.toggle('hidden', tab !== 'chats');
   document.getElementById('friends-list').classList.toggle('hidden', tab !== 'friends');
+  document.getElementById('groups-list').classList.toggle('hidden', tab !== 'groups');
 };
 
 window.openSettings = () => {
-  lastMainTabBeforeSubscreen = currentMainTab;
   document.getElementById('main-app').classList.add('hidden');
   document.getElementById('settings-screen').classList.remove('hidden');
 };
@@ -398,26 +410,18 @@ window.closeSettings = () => {
   document.getElementById('main-app').classList.remove('hidden');
 };
 
-// --- Умный поиск (не только 100% совпадение, по имени и @нику) ---
+// Умный поиск
 window.onSearchInput = () => {
   clearTimeout(searchDebounceTimer);
   const val = document.getElementById('searchInput').value.trim();
-  const box = document.getElementById('search-results');
-  if (!val) {
-    box.classList.add('hidden');
-    return;
-  }
+  if (!val) { document.getElementById('search-results').classList.add('hidden'); return; }
   searchDebounceTimer = setTimeout(() => window.findUser(), 250);
 };
 
 window.findUser = async () => {
   const rawQuery = document.getElementById('searchInput').value.trim().toLowerCase().replace(/^@+/, '');
   const box = document.getElementById('search-results');
-  if (!rawQuery) {
-    box.classList.add('hidden');
-    return;
-  }
-
+  if (!rawQuery) { box.classList.add('hidden'); return; }
   const usersSnap = await db.ref('users').once('value');
   const matches = [];
   usersSnap.forEach((child) => {
@@ -428,108 +432,66 @@ window.findUser = async () => {
     const name = (p.name || '').toLowerCase();
     if (uname.includes(rawQuery) || name.includes(rawQuery)) {
       cacheUserProfile(uid, p);
-      // Приоритет: точное совпадение, начало строки, подстрока
       let score = 3;
       if (uname === rawQuery || name === rawQuery) score = 0;
       else if (uname.startsWith(rawQuery) || name.startsWith(rawQuery)) score = 1;
       matches.push({ uid, profile: p, score });
     }
   });
-
   matches.sort((a, b) => a.score - b.score);
   box.replaceChildren();
   box.classList.remove('hidden');
-
   if (matches.length === 0) {
-    const p = document.createElement('p');
-    p.className = 'muted';
-    p.style.padding = '8px 12px';
-    p.textContent = "По запросу «" + rawQuery + "» никого не найдено";
-    box.appendChild(p);
-    return;
+    const p = document.createElement('p'); p.className = 'muted'; p.style.padding = '8px 12px';
+    p.textContent = "Никого не найдено"; box.appendChild(p); return;
   }
-
   const fragment = document.createDocumentFragment();
   matches.slice(0, 15).forEach(({ uid, profile }) => {
-    const item = document.createElement('div');
-    item.className = 'list-item';
+    const item = document.createElement('div'); item.className = 'list-item';
     const av = document.createElement('div'); av.className = 'avatar-sm'; renderAvatar(av, profile);
     const info = document.createElement('div'); info.className = 'list-info';
     const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = profile.name || profile.username;
     const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = '@' + (profile.username || 'user');
-    info.append(nm, sub);
-    item.append(av, info);
-    item.onclick = () => {
-      box.classList.add('hidden');
-      document.getElementById('searchInput').value = "";
-      openUserProfile(uid, profile);
-    };
+    info.append(nm, sub); item.append(av, info);
+    item.onclick = () => { box.classList.add('hidden'); document.getElementById('searchInput').value = ""; openUserProfile(uid, profile); };
     fragment.appendChild(item);
   });
   box.appendChild(fragment);
 };
 
-// Профиль другого человека
 function openUserProfile(uid, profile) {
-  viewedPeerUid = uid;
-  viewedPeerProfile = profile;
+  viewedPeerUid = uid; viewedPeerProfile = profile;
   document.getElementById('main-app').classList.add('hidden');
   document.getElementById('chat-screen').classList.add('hidden');
   document.getElementById('user-profile-screen').classList.remove('hidden');
-
   renderAvatar(document.getElementById('up-avatar'), profile);
   document.getElementById('up-name').textContent = profile.name || "";
   document.getElementById('up-username').textContent = '@' + (profile.username || "");
   updateFriendBtn();
 }
-
 function updateFriendBtn() {
-  const btn = document.getElementById('up-friend-btn');
-  const isFriend = Boolean(friendsCache[viewedPeerUid]);
-  btn.textContent = isFriend ? "Убрать из друзей" : "Добавить в друзья";
+  document.getElementById('up-friend-btn').textContent = friendsCache[viewedPeerUid] ? "Убрать из друзей" : "Добавить в друзья";
 }
-
 window.closeUserProfile = () => {
   document.getElementById('user-profile-screen').classList.add('hidden');
-  if (activePeerUid) {
-    document.getElementById('chat-screen').classList.remove('hidden');
-  } else {
-    document.getElementById('main-app').classList.remove('hidden');
-  }
+  if (activePeerUid) document.getElementById('chat-screen').classList.remove('hidden');
+  else document.getElementById('main-app').classList.remove('hidden');
 };
-
 window.toggleFriend = async () => {
   if (!viewedPeerUid) return;
   const ref = db.ref('friends/' + myUid + '/' + viewedPeerUid);
-  if (friendsCache[viewedPeerUid]) {
-    await ref.remove();
-  } else {
-    await ref.set(true);
-  }
+  if (friendsCache[viewedPeerUid]) await ref.remove(); else await ref.set(true);
   updateFriendBtn();
 };
+window.messageFromProfile = () => { document.getElementById('user-profile-screen').classList.add('hidden'); openChat(viewedPeerUid, viewedPeerProfile); };
+window.startCallFromProfile = () => { if (typeof window.startCall === 'function') window.startCall(viewedPeerUid, viewedPeerProfile); };
 
-window.messageFromProfile = () => {
-  document.getElementById('user-profile-screen').classList.add('hidden');
-  openChat(viewedPeerUid, viewedPeerProfile);
-};
-
-window.startCallFromProfile = () => {
-  if (typeof window.startCall === 'function') {
-    window.startCall(viewedPeerUid, viewedPeerProfile);
-  }
-};
-
-// Друзья (с кэшированием профилей)
 function listenFriends() {
   db.ref('friends/' + myUid).on('value', async (snap) => {
     friendsCache = snap.val() || {};
     const box = document.getElementById('friends-list');
     const uids = Object.keys(friendsCache);
-    if (uids.length === 0) {
-      box.innerHTML = '<p class="empty-state">Пока нет друзей. Найди человека через поиск и нажми «Добавить в друзья».</p>';
-      return;
-    }
+    if (uids.length === 0) { box.innerHTML = '<p class="empty-state">Пока нет друзей.</p>'; return; }
     const fragment = document.createDocumentFragment();
     for (const uid of uids) {
       const p = await getUserProfileCached(uid);
@@ -538,8 +500,7 @@ function listenFriends() {
       const info = document.createElement('div'); info.className = 'list-info';
       const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = p.name;
       const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = '@' + p.username;
-      info.append(nm, sub);
-      item.append(av, info);
+      info.append(nm, sub); item.append(av, info);
       item.onclick = () => openUserProfile(uid, p);
       fragment.appendChild(item);
     }
@@ -547,16 +508,12 @@ function listenFriends() {
   });
 }
 
-// Список чатов (с кэшированием профилей)
 function listenUserChats() {
   db.ref('userChats/' + myUid).on('value', async (snap) => {
     chatsCache = snap.val() || {};
     const box = document.getElementById('chat-list');
     const entries = Object.entries(chatsCache).sort((a, b) => (b[1].time || 0) - (a[1].time || 0));
-    if (entries.length === 0) {
-      box.innerHTML = '<p class="empty-state">Нет активных чатов. Найди человека в поиске сверху.</p>';
-      return;
-    }
+    if (entries.length === 0) { box.innerHTML = '<p class="empty-state">Нет активных чатов.</p>'; return; }
     const fragment = document.createDocumentFragment();
     for (const [peerUid, meta] of entries) {
       const p = await getUserProfileCached(peerUid);
@@ -568,8 +525,7 @@ function listenUserChats() {
       const tm = document.createElement('span'); tm.className = 'muted'; tm.textContent = formatTime(meta.time);
       row.append(nm, tm);
       const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = meta.lastText || '';
-      info.append(row, sub);
-      item.append(av, info);
+      info.append(row, sub); item.append(av, info);
       item.onclick = () => openChat(peerUid, p);
       fragment.appendChild(item);
     }
@@ -577,114 +533,128 @@ function listenUserChats() {
   });
 }
 
-// Чат
 function openChat(peerUid, peerProfile) {
-  activePeerUid = peerUid;
-  activePeerProfile = peerProfile;
+  activeGroupId = null; activeGroupData = null;
+  activePeerUid = peerUid; activePeerProfile = peerProfile;
   currentChatId = [myUid, peerUid].sort().join('_');
+  document.getElementById('chat-call-btn').classList.remove('hidden');
+  setupChatScreen(peerProfile.name || "", '@' + (peerProfile.username || ""), peerProfile, 'chats/' + currentChatId);
+}
+
+function openGroupChat(groupId, groupData) {
+  activePeerUid = null; activePeerProfile = null;
+  activeGroupId = groupId; activeGroupData = groupData;
+  currentChatId = 'group_' + groupId;
+  document.getElementById('chat-call-btn').classList.add('hidden');
+  const memberCount = Object.keys(groupData.members || {}).length;
+  setupChatScreen(groupData.name || "Группа", memberCount + " участников • Настройки", { name: groupData.name || "Г", avatar: "" }, 'groupChats/' + groupId);
+}
+
+function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
   document.getElementById('main-app').classList.add('hidden');
   document.getElementById('chat-screen').classList.remove('hidden');
-
-  document.getElementById('peer-name').textContent = peerProfile.name || "";
-  document.getElementById('peer-username').textContent = '@' + (peerProfile.username || "");
-  renderAvatar(document.getElementById('peer-avatar'), peerProfile);
+  document.getElementById('peer-name').textContent = title;
+  document.getElementById('peer-username').textContent = subtitle;
+  renderAvatar(document.getElementById('peer-avatar'), avatarProfile);
   cancelEdit();
 
   if (currentChatRef) currentChatRef.off();
-  currentChatRef = db.ref('chats/' + currentChatId);
+  currentChatRef = db.ref(dbPath);
 
-  currentChatRef.on('value', (snap) => {
+  currentChatRef.on('value', async (snap) => {
     const box = document.getElementById('messages');
     const fragment = document.createDocumentFragment();
     const updates = {};
+    const rows = [];
+    snap.forEach((child) => rows.push({ key: child.key, m: child.val() || {} }));
 
-    snap.forEach((child) => {
-      const key = child.key;
-      const m = child.val() || {};
+    for (const { key, m } of rows) {
       const isMine = m.sender === myUid;
-
-      if (!isMine && !m.read) {
-        updates[key + '/read'] = true;
-      }
+      if (!isMine && !m.read) updates[key + '/read'] = true;
 
       const div = document.createElement('div');
       div.className = 'msg ' + (isMine ? 'mine' : 'other');
 
+      if (activeGroupId && !isMine) {
+        const senderP = await getUserProfileCached(m.sender);
+        const sEl = document.createElement('div');
+        sEl.className = 'msg-sender';
+        sEl.textContent = senderP.name || 'Участник';
+        div.appendChild(sEl);
+      }
+
       if (m.type === 'photo' && typeof m.photo === 'string') {
-        const img = document.createElement('img');
-        img.src = m.photo;
-        img.className = 'msg-photo';
+        const img = document.createElement('img'); img.src = m.photo; img.className = 'msg-photo';
         div.appendChild(img);
       } else if (m.type === 'audio' && typeof m.audio === 'string') {
-        const audio = document.createElement('audio');
-        audio.controls = true;
-        audio.src = m.audio;
+        const audio = document.createElement('audio'); audio.controls = true; audio.src = m.audio;
         div.appendChild(audio);
       } else {
-        const textEl = document.createElement('div');
-        textEl.textContent = m.text || "";
+        const textEl = document.createElement('div'); textEl.textContent = m.text || "";
         div.appendChild(textEl);
       }
 
-      const meta = document.createElement('div');
-      meta.className = 'msg-meta';
+      const meta = document.createElement('div'); meta.className = 'msg-meta';
       const editedTag = m.edited ? 'ред. ' : '';
       const readTag = isMine ? (m.read ? '✓✓' : '✓') : '';
       meta.textContent = editedTag + formatTime(m.time) + (readTag ? ' ' + readTag : '');
       div.appendChild(meta);
 
-      if (isMine) {
-        const actions = document.createElement('div');
-        actions.className = 'msg-actions';
-        if (m.type === 'text') {
-          const editBtn = document.createElement('button');
-          editBtn.textContent = 'Изм.';
-          editBtn.onclick = () => startEditMessage(key, m.text || "");
-          actions.appendChild(editBtn);
-        }
-        const delBtn = document.createElement('button');
-        delBtn.textContent = 'Удал.';
-        delBtn.onclick = () => deleteMessage(key);
-        actions.appendChild(delBtn);
-        div.appendChild(actions);
-      }
+      // Меню «Изменить / Удалить» по нажатию на сообщение
+      div.onclick = (e) => {
+        e.stopPropagation();
+        openMessageContextMenu(key, m.text || "", isMine, m.type === 'text');
+      };
 
       fragment.appendChild(div);
-    });
-
-    if (Object.keys(updates).length > 0) {
-      currentChatRef.update(updates);
     }
 
+    if (Object.keys(updates).length > 0) currentChatRef.update(updates);
     box.replaceChildren(fragment);
     box.scrollTop = box.scrollHeight;
   });
 }
 
-window.openPeerProfileFromChat = () => {
-  if (activePeerUid) openUserProfile(activePeerUid, activePeerProfile);
+window.openChatHeaderTarget = () => {
+  if (activeGroupId && typeof window.openGroupSettingsModal === 'function') {
+    window.openGroupSettingsModal(activeGroupId, activeGroupData);
+  } else if (activePeerUid) {
+    openUserProfile(activePeerUid, activePeerProfile);
+  }
 };
 
 window.closeChat = () => {
   if (currentChatRef) currentChatRef.off();
-  currentChatRef = null;
-  activePeerUid = null;
+  currentChatRef = null; activePeerUid = null; activeGroupId = null;
   cancelEdit();
   document.getElementById('chat-screen').classList.add('hidden');
   document.getElementById('main-app').classList.remove('hidden');
 };
 
-function updateChatSummary(lastText) {
-  const now = Date.now();
-  db.ref('userChats/' + myUid + '/' + activePeerUid).set({ lastText, time: now });
-  db.ref('userChats/' + activePeerUid + '/' + myUid).set({ lastText, time: now });
+// Контекстное меню сообщения
+function openMessageContextMenu(key, text, isMine, isText) {
+  contextMsgKey = key; contextMsgText = text; contextMsgIsMine = isMine; contextMsgIsText = isText;
+  document.getElementById('ctx-edit-btn').classList.toggle('hidden', !(isMine && isText));
+  document.getElementById('ctx-delete-btn').classList.toggle('hidden', !isMine);
+  if (!isMine && !(isMine && isText)) return;
+  document.getElementById('msg-context-backdrop').classList.remove('hidden');
 }
-
-window.startEditMessage = (key, text) => {
-  editingMsgKey = key;
-  document.getElementById('msgInput').value = text;
+window.closeMessageContextMenu = () => {
+  document.getElementById('msg-context-backdrop').classList.add('hidden');
+};
+window.contextEditMessage = () => {
+  closeMessageContextMenu();
+  if (!contextMsgKey) return;
+  editingMsgKey = contextMsgKey;
+  document.getElementById('msgInput').value = contextMsgText;
   document.getElementById('edit-banner').classList.remove('hidden');
   document.getElementById('msgInput').focus();
+};
+window.contextDeleteMessage = async () => {
+  const key = contextMsgKey;
+  closeMessageContextMenu();
+  if (!currentChatRef || !key) return;
+  await currentChatRef.child(key).remove();
 };
 
 window.cancelEdit = () => {
@@ -692,10 +662,15 @@ window.cancelEdit = () => {
   document.getElementById('edit-banner').classList.add('hidden');
 };
 
-window.deleteMessage = async (key) => {
-  if (!currentChatRef) return;
-  await currentChatRef.child(key).remove();
-};
+function updateChatSummary(lastText) {
+  const now = Date.now();
+  if (activeGroupId) {
+    db.ref('groups/' + activeGroupId).update({ lastText, time: now });
+    return;
+  }
+  db.ref('userChats/' + myUid + '/' + activePeerUid).set({ lastText, time: now });
+  db.ref('userChats/' + activePeerUid + '/' + myUid).set({ lastText, time: now });
+}
 
 window.sendMessage = async () => {
   const input = document.getElementById('msgInput');
@@ -745,20 +720,14 @@ window.toggleRecord = async () => {
         stream.getTracks().forEach(t => t.stop());
       };
       mediaRecorder.start();
-      isRecording = true;
-      micBtn.classList.add('recording');
-      micBtn.textContent = "⏹";
+      isRecording = true; micBtn.classList.add('recording'); micBtn.textContent = "⏹";
       input.placeholder = "Запись (до 20 сек)...";
       recordTimer = setTimeout(() => { if (isRecording) window.toggleRecord(); }, 20000);
-    } catch (e) {
-      alert("Нет доступа к микрофону");
-    }
+    } catch (e) { alert("Нет доступа к микрофону"); }
   } else {
     clearTimeout(recordTimer);
     if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
-    isRecording = false;
-    micBtn.classList.remove('recording');
-    micBtn.textContent = "🎤";
+    isRecording = false; micBtn.classList.remove('recording'); micBtn.textContent = "🎤";
     input.placeholder = "Сообщение...";
   }
 };

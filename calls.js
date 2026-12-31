@@ -1,22 +1,74 @@
-// Модуль аудиозвонков (управление экраном вызова, таймер, история, сигнализация)
+// Модуль аудиозвонков (PeerJS WebRTC + Firebase сигнализация)
+let peer = null;
+let currentPeerCall = null;
+let localCallStream = null;
+let remoteAudioEl = null;
+
 let activeCallId = null;
 let activeCallData = null;
 let callTimerInterval = null;
 let callSeconds = 0;
 let isMuted = false;
-let localAudioStream = null;
+
+window.initPeerCalls = () => {
+  if (peer || typeof Peer === 'undefined' || !myUid) return;
+  try {
+    peer = new Peer('msg_' + myUid, { debug: 0 });
+    peer.on('call', async (incomingCall) => {
+      currentPeerCall = incomingCall;
+      try {
+        localCallStream = await requestMicrophonePermission();
+        incomingCall.answer(localCallStream);
+        attachRemoteAudio(incomingCall);
+      } catch (e) {
+        // Пользователь может ответить позже через кнопку «Принять»
+      }
+    });
+  } catch (e) {}
+};
+
+async function requestMicrophonePermission() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error("Браузер не поддерживает микрофон");
+  }
+  return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+}
+
+function attachRemoteAudio(call) {
+  call.on('stream', (remoteStream) => {
+    if (!remoteAudioEl) {
+      remoteAudioEl = document.createElement('audio');
+      remoteAudioEl.autoplay = true;
+      document.body.appendChild(remoteAudioEl);
+    }
+    remoteAudioEl.srcObject = remoteStream;
+  });
+}
 
 window.startCall = async (peerUid, peerProfile) => {
   if (!peerUid || typeof db === 'undefined' || !db) return;
+  try {
+    localCallStream = await requestMicrophonePermission();
+  } catch (e) {
+    alert("Разреши доступ к микрофону для звонка");
+    return;
+  }
+
   const callId = db.ref('calls').push().key;
   activeCallId = callId;
-  const payload = {
+  await db.ref('calls/' + callId).set({
     from: myUid,
     to: peerUid,
     status: 'ringing',
     time: Date.now()
-  };
-  await db.ref('calls/' + callId).set(payload);
+  });
+
+  if (peer) {
+    const outgoing = peer.call('msg_' + peerUid, localCallStream);
+    currentPeerCall = outgoing;
+    if (outgoing) attachRemoteAudio(outgoing);
+  }
+
   showCallOverlay(peerProfile, 'Вызов...', false);
   watchActiveCall(callId);
 };
@@ -42,16 +94,17 @@ function startCallTimer() {
 }
 
 function stopCallTimer() {
-  if (callTimerInterval) {
-    clearInterval(callTimerInterval);
-    callTimerInterval = null;
-  }
+  if (callTimerInterval) { clearInterval(callTimerInterval); callTimerInterval = null; }
 }
 
 function stopLocalAudio() {
-  if (localAudioStream) {
-    localAudioStream.getTracks().forEach(t => t.stop());
-    localAudioStream = null;
+  if (localCallStream) {
+    localCallStream.getTracks().forEach(t => t.stop());
+    localCallStream = null;
+  }
+  if (currentPeerCall) {
+    try { currentPeerCall.close(); } catch (e) {}
+    currentPeerCall = null;
   }
 }
 
@@ -69,9 +122,7 @@ function watchActiveCall(callId) {
       stopLocalAudio();
       document.getElementById('call-overlay').classList.add('hidden');
       db.ref('calls/' + callId).off();
-      activeCallId = null;
-      activeCallData = null;
-      isMuted = false;
+      activeCallId = null; activeCallData = null; isMuted = false;
       document.getElementById('call-mute-btn').textContent = '🎙';
     }
   });
@@ -80,28 +131,33 @@ function watchActiveCall(callId) {
 window.acceptCall = async () => {
   if (!activeCallId) return;
   try {
-    localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    localCallStream = await requestMicrophonePermission();
+    if (currentPeerCall) {
+      currentPeerCall.answer(localCallStream);
+      attachRemoteAudio(currentPeerCall);
+    }
   } catch (e) {
-    // WebRTC-поток можно подключить здесь, когда будет готов signaling offer/answer
+    alert("Разреши доступ к микрофону, чтобы принять звонок");
+    return;
   }
   await db.ref('calls/' + activeCallId).update({ status: 'active' });
 };
 
 window.endOrDeclineCall = async () => {
   if (!activeCallId) {
+    stopLocalAudio();
     document.getElementById('call-overlay').classList.add('hidden');
     return;
   }
   const nextStatus = (activeCallData && activeCallData.status === 'ringing' && activeCallData.to === myUid)
-    ? 'declined'
-    : 'ended';
+    ? 'declined' : 'ended';
   await db.ref('calls/' + activeCallId).update({ status: nextStatus });
 };
 
 window.toggleMute = () => {
   isMuted = !isMuted;
-  if (localAudioStream) {
-    localAudioStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+  if (localCallStream) {
+    localCallStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
   }
   document.getElementById('call-mute-btn').textContent = isMuted ? '🔇' : '🎙';
 };
@@ -112,9 +168,7 @@ window.listenIncomingAndHistoryCalls = () => {
     const items = [];
     snap.forEach((child) => {
       const c = child.val();
-      if (c && (c.from === myUid || c.to === myUid)) {
-        items.push({ id: child.key, ...c });
-      }
+      if (c && (c.from === myUid || c.to === myUid)) items.push({ id: child.key, ...c });
     });
     items.reverse();
 
@@ -143,9 +197,7 @@ window.listenIncomingAndHistoryCalls = () => {
       const dir = c.from === myUid ? 'Исходящий' : 'Входящий';
       sub.textContent = `${dir} • ${c.status} • ${formatTime(c.time)}`;
       info.append(nm, sub);
-      const callBtn = document.createElement('button');
-      callBtn.className = 'icon-btn';
-      callBtn.textContent = '📞';
+      const callBtn = document.createElement('button'); callBtn.className = 'icon-btn'; callBtn.textContent = '📞';
       callBtn.onclick = (e) => { e.stopPropagation(); window.startCall(peerUid, p); };
       item.append(av, info, callBtn);
       item.onclick = () => openUserProfile(peerUid, p);
