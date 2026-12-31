@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Мессенджер</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Экран входа / создания профиля -->
+  <div id="reg-screen" class="screen hidden">
+    <div class="auth-card">
+      <div class="auth-switch">
+        <button id="auth-tab-register" class="active" onclick="switchAuthMode('register')">Создать профиль</button>
+        <button id="auth-tab-login" onclick="switchAuthMode('login')">Войти</button>
+      </div>
+
+      <!-- Форма регистрации -->
+      <div id="form-register">
+        <h2 style="margin:0 0 14px;">Создание профиля</h2>
+        <label class="avatar-upload" id="avatar-preview">
+          <span>📷 Фото</span>
+          <input type="file" id="avatarInput" accept="image/*" class="hidden" onchange="handleRegAvatar(event)">
+        </label>
+        <input type="text" id="nameInput" class="input-field" placeholder="Твоё имя (например, Алекс)">
+        <input type="text" id="userInput" class="input-field" placeholder="Уникальный ник (латиницей, без @)">
+        <div class="password-wrap">
+          <input type="password" id="passInput" class="input-field" placeholder="Пароль (минимум 6 символов)">
+          <button type="button" class="pass-toggle-btn" onclick="togglePasswordVisibility('passInput', this)" title="Показать/скрыть пароль">👁</button>
+        </div>
+        <button class="primary-btn" onclick="registerUser()">Создать профиль</button>
+      </div>
+
+      <!-- Форма входа -->
+      <div id="form-login" class="hidden">
+        <h2 style="margin:0 0 14px;">Вход в профиль</h2>
+        <input type="text" id="loginUserInput" class="input-field" placeholder="Имя пользователя (без @)">
+        <div class="password-wrap">
+          <input type="password" id="loginPassInput" class="input-field" placeholder="Пароль" onkeydown="if(event.key==='Enter') loginUser()">
+          <button type="button" class="pass-toggle-btn" onclick="togglePasswordVisibility('loginPassInput', this)" title="Показать/скрыть пароль">👁</button>
+        </div>
+        <button class="primary-btn" onclick="loginUser()">Войти</button>
+      </div>
+
+      <div class="auth-divider">или</div>
+      <button class="google-btn" onclick="loginWithGoogle()">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24z"/>
+          <path fill="#FBBC05" d="M5.28 14.3a7.2 7.2 0 0 1 0-4.6V6.59H1.27a12 12 0 0 0 0 10.82l4.01-3.11z"/>
+          <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.59l4.01 3.11c.95-2.84 3.6-4.95 6.72-4.95z"/>
+        </svg>
+        <span>Войти через Google</span>
+      </button>
+
+      <div id="reg-error" class="error-text"></div>
+    </div>
+  </div>
+
+  <!-- Основной контейнер с нижним меню -->
+  <div id="main-app" class="screen hidden">
+
+    <!-- Раздел 1: Чаты / Друзья -->
+    <div id="view-chats" class="screen">
+      <div class="top-bar">
+        <span class="top-title">Сообщения</span>
+        <span id="conn-badge" class="muted">Онлайн</span>
+      </div>
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Поиск по имени или @нику..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') findUser()">
+        <button onclick="findUser()">Найти</button>
+      </div>
+      <div id="search-results" class="scroll-list hidden"></div>
+      <div class="tabs">
+        <button id="tab-chats" class="tab-btn active" onclick="switchChatsTab('chats')">Чаты</button>
+        <button id="tab-friends" class="tab-btn" onclick="switchChatsTab('friends')">Друзья</button>
+      </div>
+      <div id="chat-list" class="scroll-list"></div>
+      <div id="friends-list" class="scroll-list hidden"></div>
+    </div>
+
+    <!-- Раздел 2: Звонки -->
+    <div id="view-calls" class="screen hidden">
+      <div class="top-bar">
+        <span class="top-title">Звонки</span>
+      </div>
+      <div id="calls-list" class="scroll-list">
+        <p class="empty-state">Здесь будут отображаться аудиозвонки</p>
+      </div>
+    </div>
+
+    <!-- Раздел 3: Мой профиль -->
+    <div id="view-profile" class="screen hidden">
+      <div class="top-bar">
+        <span class="top-title">Профиль</span>
+        <button class="icon-btn" title="Настройки" onclick="openSettings()">⚙️</button>
+      </div>
+      <div class="profile-body">
+        <div class="profile-card">
+          <label class="avatar-upload" id="edit-avatar-preview" style="border-style:solid;">
+            <span id="edit-avatar-fallback">?</span>
+            <input type="file" id="editAvatarInput" accept="image/*" class="hidden" onchange="handleEditAvatar(event)">
+          </label>
+          <p class="muted" style="margin:0 0 12px;">Нажми на фото, чтобы изменить</p>
+          <input type="text" id="editNameInput" class="input-field" placeholder="Имя">
+          <input type="text" id="editUserInput" class="input-field" placeholder="Username (латиницей)">
+          <button class="primary-btn" onclick="saveMyProfile()">Сохранить изменения</button>
+          <button class="danger-btn" style="width:100%;max-width:340px;margin-top:10px;" onclick="logoutUser()">Выйти из аккаунта</button>
+          <div id="profile-save-msg" class="muted" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Нижнее меню -->
+    <nav class="bottom-nav">
+      <button id="nav-chats" class="nav-btn active" onclick="switchMainTab('chats')">
+        <svg viewBox="0 0 24 24">
+          <rect x="2" y="5" width="20" height="14" rx="2"/>
+          <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/>
+        </svg>
+        <span>Чаты</span>
+      </button>
+      <button id="nav-calls" class="nav-btn" onclick="switchMainTab('calls')">
+        <svg viewBox="0 0 24 24">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+        <span>Звонки</span>
+      </button>
+      <button id="nav-profile" class="nav-btn" onclick="switchMainTab('profile')">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="8" r="4"/>
+          <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+        </svg>
+        <span>Профиль</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Экран профиля другого человека -->
+  <div id="user-profile-screen" class="screen hidden">
+    <div class="top-bar">
+      <button class="icon-btn" onclick="closeUserProfile()">⬅</button>
+      <span class="top-title" style="flex:1;">Профиль пользователя</span>
+    </div>
+    <div class="profile-body">
+      <div class="profile-card">
+        <div id="up-avatar" class="avatar-lg"></div>
+        <h3 id="up-name" style="margin:6px 0 4px;"></h3>
+        <div id="up-username" class="muted"></div>
+        <div class="profile-actions">
+          <button id="up-friend-btn" class="secondary-btn" onclick="toggleFriend()">Добавить в друзья</button>
+          <button class="primary-btn" onclick="messageFromProfile()">Сообщение</button>
+          <button class="secondary-btn" onclick="startCallFromProfile()">📞 Аудиозвонок</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Экран настроек -->
+  <div id="settings-screen" class="screen hidden">
+    <div class="top-bar">
+      <button class="icon-btn" onclick="closeSettings()">⬅</button>
+      <span class="top-title" style="flex:1;">Настройки</span>
+    </div>
+    <div class="profile-body">
+      <div class="profile-card" style="text-align:left;">
+        <div class="setting-row">
+          <span>Светлая / Тёмная тема</span>
+          <button class="secondary-btn" id="theme-toggle-btn" onclick="toggleTheme()">Тёмная</button>
+        </div>
+        <div class="setting-row">
+          <span>Акцент приложения</span>
+          <div class="accent-dots">
+            <div class="accent-dot active" style="background:#22c55e;" onclick="setAccent('#22c55e','#16a34a','#1b5e38',this)"></div>
+            <div class="accent-dot" style="background:#10b981;" onclick="setAccent('#10b981','#059669','#065f46',this)"></div>
+            <div class="accent-dot" style="background:#3b82f6;" onclick="setAccent('#3b82f6','#2563eb','#1e3a8a',this)"></div>
+            <div class="accent-dot" style="background:#8b5cf6;" onclick="setAccent('#8b5cf6','#7c3aed','#4c1d95',this)"></div>
+          </div>
+        </div>
+        <div class="setting-row" style="border-bottom:none;">
+          <span>Кэш профилей и фото</span>
+          <button class="secondary-btn" onclick="clearAppCache()">Очистить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Экран чата -->
+  <div id="chat-screen" class="screen hidden">
+    <div class="top-bar">
+      <button class="icon-btn" onclick="closeChat()">⬅</button>
+      <div class="chat-header-info" onclick="openPeerProfileFromChat()">
+        <div id="peer-avatar" class="avatar-sm" style="width:40px;height:40px;font-size:16px;"></div>
+        <div style="min-width:0;">
+          <div id="peer-name" class="list-name"></div>
+          <div id="peer-username" class="muted"></div>
+        </div>
+      </div>
+      <button class="icon-btn" title="Аудиозвонок" onclick="startCall(activePeerUid, activePeerProfile)">📞</button>
+    </div>
+
+    <div id="messages"></div>
+
+    <div id="edit-banner" class="edit-banner hidden">
+      <span>Редактирование сообщения</span>
+      <button class="icon-btn" style="width:26px;height:26px;font-size:14px;" onclick="cancelEdit()">✕</button>
+    </div>
+
+    <div class="input-area">
+      <label class="circle-btn alt" title="Отправить фото" style="cursor:pointer;">
+        📷
+        <input type="file" id="photoInput" accept="image/*" class="hidden" onchange="sendPhoto(event)">
+      </label>
+      <input type="text" id="msgInput" placeholder="Сообщение..." onkeydown="if(event.key==='Enter') sendMessage()">
+      <button id="micBtn" class="circle-btn alt" onclick="toggleRecord()">🎤</button>
+      <button class="circle-btn" onclick="sendMessage()">➤</button>
+    </div>
+  </div>
+
+  <!-- Экран аудиозвонка -->
+  <div id="call-overlay" class="hidden">
+    <div style="text-align:center;">
+      <div id="call-avatar" class="avatar-lg" style="width:110px;height:110px;"></div>
+      <h2 id="call-peer-name" style="margin:8px 0 0;">Имя</h2>
+      <div id="call-status" class="call-status">Вызов...</div>
+      <div id="call-timer" class="muted" style="color:#d1fae5;margin-top:6px;">00:00</div>
+    </div>
+    <div class="call-controls">
+      <button id="call-mute-btn" class="call-circle call-mute" onclick="toggleMute()" title="Микрофон">🎙</button>
+      <button id="call-accept-btn" class="call-circle call-accept hidden" onclick="acceptCall()" title="Принять">📞</button>
+      <button id="call-decline-btn" class="call-circle call-decline" onclick="endOrDeclineCall()" title="Завершить">✖</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="calls.js"></script>
+</body>
+</html>
