@@ -1,3 +1,14 @@
+// === НАСТРОЙКА ДОСТУПА К ПАНЕЛИ РАЗРАБОТЧИКА ===
+// Укажи здесь свой username (без @, в нижнем регистре) или свой Firebase UID
+const DEV_USERNAMES = ['funban']; // <-- замени на свой @username
+const DEV_UIDS = [];             // <-- при желании можно указать свой Firebase UID
+
+function isDeveloper() {
+  if (!myUid) return false;
+  const uname = ((myProfile && myProfile.username) || '').toLowerCase();
+  return DEV_UIDS.includes(myUid) || DEV_USERNAMES.includes(uname);
+}
+
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
@@ -18,6 +29,74 @@ let friendsCache = {};
 let chatsCache = {};
 let currentMainTab = 'chats';
 let searchDebounceTimer = null;
+let devUsersList = [];
+
+// --- Навигация с поддержкой кнопки/жеста «Назад» ---
+let screenStack = ['main-app'];
+let handlingPopState = false;
+
+function showOnlyScreen(screenId) {
+  ['main-app', 'edit-profile-screen', 'user-profile-screen', 'settings-screen', 'dev-panel-screen', 'chat-screen'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', id !== screenId);
+  });
+}
+
+function navigateToScreen(screenId, pushHistory = true) {
+  if (screenStack[screenStack.length - 1] !== screenId) {
+    screenStack.push(screenId);
+    if (pushHistory && !handlingPopState) {
+      try { history.pushState({ screen: screenId }, '', '#' + screenId); } catch (e) {}
+    }
+  }
+  showOnlyScreen(screenId);
+}
+
+window.goBack = () => {
+  if (screenStack.length > 1) {
+    history.back();
+  } else {
+    showOnlyScreen('main-app');
+  }
+};
+
+function applyPopStateBack() {
+  // Сначала закрываем открытые модалки, если есть
+  const themeModal = document.getElementById('theme-modal-backdrop');
+  if (themeModal && !themeModal.classList.contains('hidden')) {
+    themeModal.classList.add('hidden');
+    return true;
+  }
+  const msgMenu = document.getElementById('msg-context-backdrop');
+  if (msgMenu && !msgMenu.classList.contains('hidden')) {
+    msgMenu.classList.add('hidden');
+    return true;
+  }
+  const groupModal = document.getElementById('group-modal');
+  if (groupModal && !groupModal.classList.contains('hidden')) {
+    groupModal.classList.add('hidden');
+    return true;
+  }
+
+  if (screenStack.length > 1) {
+    const popped = screenStack.pop();
+    if (popped === 'chat-screen') {
+      if (currentChatRef) currentChatRef.off();
+      currentChatRef = null; activePeerUid = null; activeGroupId = null;
+      cancelEdit();
+    }
+    showOnlyScreen(screenStack[screenStack.length - 1]);
+    return true;
+  }
+  showOnlyScreen('main-app');
+  return false;
+}
+
+window.addEventListener('popstate', () => {
+  handlingPopState = true;
+  applyPopStateBack();
+  handlingPopState = false;
+});
 
 // --- Кэширование профилей и фотографий ---
 const PROFILE_CACHE_KEY = 'messenger_profiles_cache_v1';
@@ -56,7 +135,6 @@ window.clearAppCache = () => {
   alert("Кэш профилей и фотографий очищен");
 };
 
-// --- Пароль: показать / скрыть ---
 window.togglePasswordVisibility = (inputId, btn) => {
   const input = document.getElementById(inputId);
   if (!input) return;
@@ -129,7 +207,7 @@ window.handleEditAvatar = (e) => {
   });
 };
 
-// --- Тема и расширенный выбор цветов акцента ---
+// --- Тема и отдельное окно выбора цветов ---
 let themeState = {
   mode: 'dark',
   bg: '#0f1412',
@@ -168,6 +246,13 @@ function savePreferences() {
   localStorage.setItem('app_theme_v2', JSON.stringify(themeState));
   syncThemeUI();
 }
+
+window.openThemeModal = () => {
+  document.getElementById('theme-modal-backdrop').classList.remove('hidden');
+};
+window.closeThemeModal = () => {
+  document.getElementById('theme-modal-backdrop').classList.add('hidden');
+};
 
 window.setThemeMode = (mode) => {
   themeState.mode = mode;
@@ -320,20 +405,28 @@ window.logoutUser = async () => {
   activePeerUid = null;
   activeGroupId = null;
   await auth.signOut();
-  document.getElementById('main-app').classList.add('hidden');
-  document.getElementById('chat-screen').classList.add('hidden');
+  screenStack = ['main-app'];
+  showOnlyScreen('reg-screen');
   document.getElementById('reg-screen').classList.remove('hidden');
   switchAuthMode('login');
 };
 
 function startMainApp() {
-  document.getElementById('main-app').classList.remove('hidden');
+  screenStack = ['main-app'];
+  try { history.replaceState({ screen: 'main-app' }, '', '#main-app'); } catch (e) {}
+  showOnlyScreen('main-app');
   renderYouTubeProfile();
+  updateDevVisibility();
   listenFriends();
   listenUserChats();
   if (typeof window.listenGroups === 'function') window.listenGroups();
   if (typeof window.initPeerCalls === 'function') window.initPeerCalls();
   if (typeof window.listenIncomingAndHistoryCalls === 'function') window.listenIncomingAndHistoryCalls();
+}
+
+function updateDevVisibility() {
+  const row = document.getElementById('dev-entry-row');
+  if (row) row.classList.toggle('hidden', !isDeveloper());
 }
 
 // --- Профиль в стиле YouTube ---
@@ -343,10 +436,11 @@ function renderYouTubeProfile() {
   document.getElementById('yt-username').textContent = '@' + (myProfile.username || "user");
 }
 
-window.openEditProfileModal = () => {
+window.openEditProfileScreen = () => {
   document.getElementById('editNameInput').value = myProfile.name || "";
   document.getElementById('editUserInput').value = myProfile.username || "";
   editAvatarBase64 = myProfile.avatar || "";
+  document.getElementById('profile-save-msg').textContent = "";
   const preview = document.getElementById('edit-avatar-preview');
   const inputEl = document.getElementById('editAvatarInput');
   if (myProfile.avatar) {
@@ -357,10 +451,7 @@ window.openEditProfileModal = () => {
     span.textContent = (myProfile.name && myProfile.name[0]) ? myProfile.name[0].toUpperCase() : "?";
     preview.replaceChildren(span, inputEl);
   }
-  document.getElementById('edit-profile-panel').classList.remove('hidden');
-};
-window.closeEditProfileModal = () => {
-  document.getElementById('edit-profile-panel').classList.add('hidden');
+  navigateToScreen('edit-profile-screen');
 };
 
 window.saveMyProfile = async () => {
@@ -378,9 +469,74 @@ window.saveMyProfile = async () => {
     await db.ref('users/' + myUid).set(myProfile);
     cacheUserProfile(myUid, myProfile);
     renderYouTubeProfile();
+    updateDevVisibility();
     status.textContent = "Профиль сохранён ✓";
-    setTimeout(() => { status.textContent = ""; closeEditProfileModal(); }, 1000);
+    setTimeout(() => { window.goBack(); }, 600);
   } catch (e) { status.textContent = "Ошибка: " + e.message; }
+};
+
+// --- Панель разработчика ---
+window.openDevPanel = async () => {
+  if (!isDeveloper()) return;
+  navigateToScreen('dev-panel-screen');
+  await loadDevUsers();
+};
+
+window.loadDevUsers = async () => {
+  if (!isDeveloper()) return;
+  const snap = await db.ref('users').once('value');
+  devUsersList = [];
+  snap.forEach((child) => {
+    const p = child.val() || {};
+    devUsersList.push({ uid: child.key, ...p });
+  });
+  devUsersList.sort((a, b) => (a.username || '').localeCompare(b.username || ''));
+  renderDevUsers();
+};
+
+window.renderDevUsers = () => {
+  const box = document.getElementById('dev-users-list');
+  const q = (document.getElementById('devSearchInput').value || '').trim().toLowerCase();
+  const filtered = devUsersList.filter(u =>
+    !q ||
+    (u.name || '').toLowerCase().includes(q) ||
+    (u.username || '').toLowerCase().includes(q) ||
+    (u.uid || '').toLowerCase().includes(q)
+  );
+  document.getElementById('dev-stats').textContent = `Всего аккаунтов: ${devUsersList.length} (показано: ${filtered.length})`;
+  box.replaceChildren();
+  if (filtered.length === 0) {
+    box.innerHTML = '<p class="empty-state">Аккаунты не найдены</p>';
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  filtered.forEach((u) => {
+    const card = document.createElement('div'); card.className = 'dev-user-card';
+    const top = document.createElement('div'); top.className = 'dev-user-top';
+    const av = document.createElement('div'); av.className = 'avatar-sm'; renderAvatar(av, u);
+    const info = document.createElement('div'); info.className = 'list-info';
+    const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = u.name || '(без имени)';
+    const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = `@${u.username || 'user'} • ${u.uid}`;
+    info.append(nm, sub);
+    top.append(av, info);
+
+    const actions = document.createElement('div'); actions.className = 'dev-user-actions';
+    const openBtn = document.createElement('button'); openBtn.className = 'secondary-btn'; openBtn.textContent = 'Профиль';
+    openBtn.onclick = () => openUserProfile(u.uid, u);
+
+    const delBtn = document.createElement('button'); delBtn.className = 'danger-btn'; delBtn.textContent = 'Удалить из БД';
+    delBtn.disabled = u.uid === myUid;
+    delBtn.onclick = async () => {
+      if (!confirm(`Удалить аккаунт @${u.username} (${u.uid}) из базы данных?`)) return;
+      if (u.username) await db.ref('usernames/' + u.username).remove();
+      await db.ref('users/' + u.uid).remove();
+      await loadDevUsers();
+    };
+    actions.append(openBtn, delBtn);
+    card.append(top, actions);
+    fragment.appendChild(card);
+  });
+  box.appendChild(fragment);
 };
 
 // Навигация
@@ -402,12 +558,8 @@ window.switchChatsTab = (tab) => {
 };
 
 window.openSettings = () => {
-  document.getElementById('main-app').classList.add('hidden');
-  document.getElementById('settings-screen').classList.remove('hidden');
-};
-window.closeSettings = () => {
-  document.getElementById('settings-screen').classList.add('hidden');
-  document.getElementById('main-app').classList.remove('hidden');
+  updateDevVisibility();
+  navigateToScreen('settings-screen');
 };
 
 // Умный поиск
@@ -461,29 +613,22 @@ window.findUser = async () => {
 
 function openUserProfile(uid, profile) {
   viewedPeerUid = uid; viewedPeerProfile = profile;
-  document.getElementById('main-app').classList.add('hidden');
-  document.getElementById('chat-screen').classList.add('hidden');
-  document.getElementById('user-profile-screen').classList.remove('hidden');
   renderAvatar(document.getElementById('up-avatar'), profile);
   document.getElementById('up-name').textContent = profile.name || "";
   document.getElementById('up-username').textContent = '@' + (profile.username || "");
   updateFriendBtn();
+  navigateToScreen('user-profile-screen');
 }
 function updateFriendBtn() {
   document.getElementById('up-friend-btn').textContent = friendsCache[viewedPeerUid] ? "Убрать из друзей" : "Добавить в друзья";
 }
-window.closeUserProfile = () => {
-  document.getElementById('user-profile-screen').classList.add('hidden');
-  if (activePeerUid) document.getElementById('chat-screen').classList.remove('hidden');
-  else document.getElementById('main-app').classList.remove('hidden');
-};
 window.toggleFriend = async () => {
   if (!viewedPeerUid) return;
   const ref = db.ref('friends/' + myUid + '/' + viewedPeerUid);
   if (friendsCache[viewedPeerUid]) await ref.remove(); else await ref.set(true);
   updateFriendBtn();
 };
-window.messageFromProfile = () => { document.getElementById('user-profile-screen').classList.add('hidden'); openChat(viewedPeerUid, viewedPeerProfile); };
+window.messageFromProfile = () => { openChat(viewedPeerUid, viewedPeerProfile); };
 window.startCallFromProfile = () => { if (typeof window.startCall === 'function') window.startCall(viewedPeerUid, viewedPeerProfile); };
 
 function listenFriends() {
@@ -551,12 +696,11 @@ function openGroupChat(groupId, groupData) {
 }
 
 function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
-  document.getElementById('main-app').classList.add('hidden');
-  document.getElementById('chat-screen').classList.remove('hidden');
   document.getElementById('peer-name').textContent = title;
   document.getElementById('peer-username').textContent = subtitle;
   renderAvatar(document.getElementById('peer-avatar'), avatarProfile);
   cancelEdit();
+  navigateToScreen('chat-screen');
 
   if (currentChatRef) currentChatRef.off();
   currentChatRef = db.ref(dbPath);
@@ -600,7 +744,6 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
       meta.textContent = editedTag + formatTime(m.time) + (readTag ? ' ' + readTag : '');
       div.appendChild(meta);
 
-      // Меню «Изменить / Удалить» по нажатию на сообщение
       div.onclick = (e) => {
         e.stopPropagation();
         openMessageContextMenu(key, m.text || "", isMine, m.type === 'text');
@@ -623,15 +766,6 @@ window.openChatHeaderTarget = () => {
   }
 };
 
-window.closeChat = () => {
-  if (currentChatRef) currentChatRef.off();
-  currentChatRef = null; activePeerUid = null; activeGroupId = null;
-  cancelEdit();
-  document.getElementById('chat-screen').classList.add('hidden');
-  document.getElementById('main-app').classList.remove('hidden');
-};
-
-// Контекстное меню сообщения
 function openMessageContextMenu(key, text, isMine, isText) {
   contextMsgKey = key; contextMsgText = text; contextMsgIsMine = isMine; contextMsgIsText = isText;
   document.getElementById('ctx-edit-btn').classList.toggle('hidden', !(isMine && isText));
@@ -695,7 +829,6 @@ window.sendPhoto = (e) => {
   e.target.value = "";
 };
 
-// Голосовые сообщения
 let mediaRecorder, audioChunks = [], isRecording = false, recordTimer;
 window.toggleRecord = async () => {
   const micBtn = document.getElementById('micBtn');

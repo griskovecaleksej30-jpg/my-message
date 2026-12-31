@@ -25,7 +25,6 @@ body.light {
   --msg-other: #ffffff;
 }
 
-/* Убираем синюю подсветку тапов и выделение текста интерфейса */
 * {
   box-sizing: border-box;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -44,7 +43,6 @@ body {
 .hidden { display: none !important; }
 button { font-family: inherit; outline: none; }
 
-/* Экраны */
 .screen { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .top-bar {
   padding: 12px 15px; background: var(--surface); display: flex;
@@ -59,7 +57,6 @@ button { font-family: inherit; outline: none; }
 }
 .icon-btn:hover { background: var(--surface-2); }
 
-/* Авторизация и регистрация */
 #reg-screen { justify-content: center; align-items: center; padding: 24px; text-align: center; }
 .auth-card {
   width: 100%; max-width: 360px; background: var(--surface); border: 1px solid var(--border);
@@ -119,7 +116,6 @@ button { font-family: inherit; outline: none; }
 .error-text { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 8px; }
 .muted { color: var(--text-muted); font-size: 13px; }
 
-/* Поиск и вкладки */
 .search-box { padding: 10px 14px; background: var(--surface); display: flex; gap: 8px; border-bottom: 1px solid var(--border); }
 .search-box input {
   flex: 1; padding: 10px 14px; border-radius: 20px; border: 1px solid var(--border);
@@ -134,7 +130,6 @@ button { font-family: inherit; outline: none; }
 }
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
 
-/* Списки */
 .scroll-list { flex: 1; overflow-y: auto; padding: 8px 10px; }
 .list-item {
   display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px;
@@ -158,7 +153,6 @@ button { font-family: inherit; outline: none; }
 }
 .empty-state { text-align: center; color: var(--text-muted); margin-top: 40px; padding: 0 20px; font-size: 14px; }
 
-/* Профиль в стиле YouTube */
 .profile-body { flex: 1; overflow-y: auto; padding: 20px 16px; display: flex; flex-direction: column; align-items: center; }
 .yt-profile-card {
   width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border);
@@ -168,7 +162,6 @@ button { font-family: inherit; outline: none; }
 .yt-profile-meta { flex: 1; min-width: 0; text-align: left; }
 .yt-name { font-size: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .yt-handle { font-size: 14px; color: var(--text-muted); margin-top: 3px; }
-.yt-channel-btn { width: 100%; max-width: none; margin-top: 16px; border-radius: 999px; }
 
 .profile-card {
   width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border);
@@ -177,9 +170,8 @@ button { font-family: inherit; outline: none; }
 .profile-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
 .profile-actions button { flex: 1; min-width: 120px; }
 
-/* Палитра цветов темы в стиле скриншота */
 .theme-picker-modal {
-  width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border);
+  width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border);
   border-radius: 22px; padding: 20px;
 }
 .theme-modal-title { margin: 0 0 14px; text-align: center; color: var(--accent); font-size: 20px; }
@@ -213,7 +205,6 @@ button { font-family: inherit; outline: none; }
 }
 .theme-modal-actions { display: flex; justify-content: space-between; gap: 10px; }
 
-/* Чат */
 .chat-header-info { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
 #messages { flex: 1; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .msg {
@@ -244,9 +235,8 @@ button { font-family: inherit; outline: none; }
 .circle-btn.recording { background: var(--danger); animation: pulse 1s infinite; }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 
-/* Контекстное меню сообщения и модалка группы */
 .context-backdrop {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 900;
+  position: fixed; inset: 0; background: rgba(0,0,0,0.58); z-index: 900;
   display: flex; align-items: center; justify-content: center; padding: 20px;
 }
 .context-menu {
@@ -269,7 +259,14 @@ button { font-family: inherit; outline: none; }
   border-radius: 10px; background: var(--surface-2); cursor: pointer;
 }
 
-/* Нижнее меню */
+.dev-user-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px;
+}
+.dev-user-top { display: flex; align-items: center; gap: 10px; }
+.dev-user-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dev-user-actions button { flex: 1; padding: 8px 10px; font-size: 13px; border-radius: 10px; }
+
 .bottom-nav {
   display: flex; background: var(--surface); border-top: 1px solid var(--border);
   padding: 6px 4px max(6px, env(safe-area-inset-bottom));
@@ -282,13 +279,11 @@ button { font-family: inherit; outline: none; }
 .nav-btn svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nav-btn.active { color: var(--accent); }
 
-/* Настройки */
 .setting-row {
   display: flex; justify-content: space-between; align-items: center; padding: 12px 0;
-  border-bottom: 1px solid var(--border); width: 100%; text-align: left;
+  border-bottom: 1px solid var(--border); width: 100%; text-align: left; gap: 10px;
 }
 
-/* Экран аудиозвонка */
 #call-overlay {
   position: fixed; inset: 0; background: linear-gradient(180deg, #0d2618, #090d0b);
   color: #fff; z-index: 1000; display: flex; flex-direction: column;

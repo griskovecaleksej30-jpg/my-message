@@ -14,15 +14,8 @@ window.initPeerCalls = () => {
   if (peer || typeof Peer === 'undefined' || !myUid) return;
   try {
     peer = new Peer('msg_' + myUid, { debug: 0 });
-    peer.on('call', async (incomingCall) => {
+    peer.on('call', (incomingCall) => {
       currentPeerCall = incomingCall;
-      try {
-        localCallStream = await requestMicrophonePermission();
-        incomingCall.answer(localCallStream);
-        attachRemoteAudio(incomingCall);
-      } catch (e) {
-        // Пользователь может ответить позже через кнопку «Принять»
-      }
     });
   } catch (e) {}
 };

@@ -18,7 +18,6 @@
         <button id="auth-tab-login" onclick="switchAuthMode('login')">Войти</button>
       </div>
 
-      <!-- Форма регистрации -->
       <div id="form-register">
         <h2 style="margin:0 0 14px;">Создание профиля</h2>
         <label class="avatar-upload" id="avatar-preview">
@@ -34,7 +33,6 @@
         <button class="primary-btn" onclick="registerUser()">Создать профиль</button>
       </div>
 
-      <!-- Форма входа -->
       <div id="form-login" class="hidden">
         <h2 style="margin:0 0 14px;">Вход в профиль</h2>
         <input type="text" id="loginUserInput" class="input-field" placeholder="Имя пользователя (без @)">
@@ -94,7 +92,7 @@
       </div>
     </div>
 
-    <!-- Раздел 3: Мой профиль (в стиле YouTube) -->
+    <!-- Раздел 3: Мой профиль (в стиле YouTube, без блока смены цветов) -->
     <div id="view-profile" class="screen hidden">
       <div class="top-bar">
         <span class="top-title">Профиль</span>
@@ -108,27 +106,9 @@
               <div id="yt-name" class="yt-name">Имя</div>
               <div id="yt-username" class="yt-handle">@username</div>
             </div>
-            <button class="icon-btn yt-edit-btn" title="Редактировать профиль" onclick="openEditProfileModal()">✏️</button>
+            <button class="icon-btn yt-edit-btn" title="Редактировать профиль" onclick="openEditProfileScreen()">✏️</button>
           </div>
-          <button class="primary-btn yt-channel-btn" onclick="openSettings()">Внешний вид и цвета темы</button>
-          <button class="danger-btn" style="width:100%;margin-top:10px;" onclick="logoutUser()">Выйти из аккаунта</button>
-        </div>
-
-        <!-- Модалка/карточка редактирования профиля по нажатию на карандаш -->
-        <div id="edit-profile-panel" class="profile-card hidden" style="margin-top:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <h3 style="margin:0;">Редактирование профиля</h3>
-            <button class="icon-btn" onclick="closeEditProfileModal()">✕</button>
-          </div>
-          <label class="avatar-upload" id="edit-avatar-preview" style="border-style:solid;">
-            <span id="edit-avatar-fallback">?</span>
-            <input type="file" id="editAvatarInput" accept="image/*" class="hidden" onchange="handleEditAvatar(event)">
-          </label>
-          <p class="muted" style="margin:0 0 12px;">Нажми на фото, чтобы изменить</p>
-          <input type="text" id="editNameInput" class="input-field" placeholder="Имя">
-          <input type="text" id="editUserInput" class="input-field" placeholder="Username (латиницей)">
-          <button class="primary-btn" onclick="saveMyProfile()">Сохранить изменения</button>
-          <div id="profile-save-msg" class="muted" style="margin-top:8px;"></div>
+          <button class="danger-btn" style="width:100%;margin-top:16px;" onclick="logoutUser()">Выйти из аккаунта</button>
         </div>
       </div>
     </div>
@@ -158,15 +138,36 @@
     </nav>
   </div>
 
+  <!-- Отдельная страница редактирования профиля -->
+  <div id="edit-profile-screen" class="screen hidden">
+    <div class="top-bar">
+      <button class="icon-btn" onclick="goBack()">⬅</button>
+      <span class="top-title" style="flex:1;">Редактирование профиля</span>
+    </div>
+    <div class="profile-body">
+      <div class="profile-card">
+        <label class="avatar-upload" id="edit-avatar-preview" style="border-style:solid;">
+          <span id="edit-avatar-fallback">?</span>
+          <input type="file" id="editAvatarInput" accept="image/*" class="hidden" onchange="handleEditAvatar(event)">
+        </label>
+        <p class="muted" style="margin:0 0 14px;">Нажми на фото, чтобы изменить</p>
+        <input type="text" id="editNameInput" class="input-field" placeholder="Имя">
+        <input type="text" id="editUserInput" class="input-field" placeholder="Username (латиницей)">
+        <button class="primary-btn" onclick="saveMyProfile()">Сохранить изменения</button>
+        <div id="profile-save-msg" class="muted" style="margin-top:10px;"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Экран профиля другого человека -->
   <div id="user-profile-screen" class="screen hidden">
     <div class="top-bar">
-      <button class="icon-btn" onclick="closeUserProfile()">⬅</button>
+      <button class="icon-btn" onclick="goBack()">⬅</button>
       <span class="top-title" style="flex:1;">Профиль пользователя</span>
     </div>
     <div class="profile-body">
       <div class="profile-card">
-        <div id="up-avatar" class="avatar-lg"></div>
+        <div id="up-avatar" class="avatar-lg" style="margin:0 auto 10px;"></div>
         <h3 id="up-name" style="margin:6px 0 4px;"></h3>
         <div id="up-username" class="muted"></div>
         <div class="profile-actions">
@@ -178,70 +179,97 @@
     </div>
   </div>
 
-  <!-- Экран настроек (Цвета темы в стиле скриншота) -->
+  <!-- Экран настроек -->
   <div id="settings-screen" class="screen hidden">
     <div class="top-bar">
-      <button class="icon-btn" onclick="closeSettings()">⬅</button>
-      <span class="top-title" style="flex:1;">Внешний вид</span>
+      <button class="icon-btn" onclick="goBack()">⬅</button>
+      <span class="top-title" style="flex:1;">Настройки</span>
     </div>
     <div class="profile-body">
-      <div class="theme-picker-modal">
-        <h3 class="theme-modal-title">Цвета темы</h3>
-        <div class="theme-mode-switch">
-          <button id="mode-dark-btn" class="active" onclick="setThemeMode('dark')">Тёмная тема</button>
-          <button id="mode-light-btn" onclick="setThemeMode('light')">Светлая тема</button>
+      <div class="profile-card" style="text-align:left;">
+        <div class="setting-row">
+          <span>Цвета темы и акцента</span>
+          <button class="secondary-btn" onclick="openThemeModal()">Изменить</button>
         </div>
-
-        <div class="preset-rings" id="preset-rings">
-          <button class="preset-ring active" style="--ring:#22c55e" onclick="applyPresetTheme('#0f1412','#22c55e','#16a34a','#1b5e38',this)"></button>
-          <button class="preset-ring" style="--ring:#3b82f6" onclick="applyPresetTheme('#0d1321','#3b82f6','#2563eb','#1e3a8a',this)"></button>
-          <button class="preset-ring" style="--ring:#a855f7" onclick="applyPresetTheme('#150f21','#a855f7','#9333ea','#4c1d95',this)"></button>
-          <button class="preset-ring" style="--ring:#ef4444" onclick="applyPresetTheme('#1c0e11','#ef4444','#dc2626','#7f1d1d',this)"></button>
-          <button class="preset-ring" style="--ring:#f59e0b" onclick="applyPresetTheme('#1c160c','#f59e0b','#d97706','#78350f',this)"></button>
-          <button class="preset-ring" style="--ring:#06b6d4" onclick="applyPresetTheme('#0b191d','#06b6d4','#0891b2','#164e63',this)"></button>
-          <button class="preset-ring" style="--ring:#ec4899" onclick="applyPresetTheme('#1d0d16','#ec4899','#db2777','#831843',this)"></button>
-          <button class="preset-ring" style="--ring:#84cc16" onclick="applyPresetTheme('#141a0c','#84cc16','#65a30d','#365314',this)"></button>
-        </div>
-
-        <div class="color-slots">
-          <div class="slot-item">
-            <label class="slot-circle" id="slot-bg-preview" for="picker-bg"></label>
-            <input type="color" id="picker-bg" class="hidden" oninput="onCustomColorChange()">
-            <span>Фон</span>
-          </div>
-          <div class="slot-item">
-            <label class="slot-circle" id="slot-accent-preview" for="picker-accent"></label>
-            <input type="color" id="picker-accent" class="hidden" oninput="onCustomColorChange()">
-            <span>Акцент</span>
-          </div>
-          <div class="slot-item">
-            <label class="slot-circle" id="slot-msg-preview" for="picker-msg"></label>
-            <input type="color" id="picker-msg" class="hidden" oninput="onCustomColorChange()">
-            <span>Сообщения</span>
-          </div>
-        </div>
-
-        <div class="hex-box">
-          <input type="text" id="hex-input" value="#22c55e" maxlength="7" onchange="onHexInputChange()">
-        </div>
-
-        <div class="theme-modal-actions">
-          <button class="secondary-btn" onclick="resetThemeDefaults()">Сбросить цвет</button>
-          <button class="primary-btn" style="max-width:140px;" onclick="closeSettings()">OK</button>
-        </div>
-
-        <div class="setting-row" style="border-bottom:none;margin-top:14px;">
+        <div class="setting-row">
           <span>Кэш профилей и фото</span>
           <button class="secondary-btn" onclick="clearAppCache()">Очистить</button>
+        </div>
+        <div id="dev-entry-row" class="setting-row hidden" style="border-bottom:none;">
+          <span style="color:var(--accent);font-weight:700;">🛠 Панель разработчика</span>
+          <button class="primary-btn" style="width:auto;padding:9px 14px;font-size:14px;" onclick="openDevPanel()">Открыть</button>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Отдельное всплывающее окно смены цветов -->
+  <div id="theme-modal-backdrop" class="context-backdrop hidden" onclick="closeThemeModal()">
+    <div class="theme-picker-modal" onclick="event.stopPropagation()">
+      <h3 class="theme-modal-title">Цвета темы</h3>
+      <div class="theme-mode-switch">
+        <button id="mode-dark-btn" class="active" onclick="setThemeMode('dark')">Тёмная тема</button>
+        <button id="mode-light-btn" onclick="setThemeMode('light')">Светлая тема</button>
+      </div>
+
+      <div class="preset-rings" id="preset-rings">
+        <button class="preset-ring active" style="--ring:#22c55e" onclick="applyPresetTheme('#0f1412','#22c55e','#16a34a','#1b5e38',this)"></button>
+        <button class="preset-ring" style="--ring:#3b82f6" onclick="applyPresetTheme('#0d1321','#3b82f6','#2563eb','#1e3a8a',this)"></button>
+        <button class="preset-ring" style="--ring:#a855f7" onclick="applyPresetTheme('#150f21','#a855f7','#9333ea','#4c1d95',this)"></button>
+        <button class="preset-ring" style="--ring:#ef4444" onclick="applyPresetTheme('#1c0e11','#ef4444','#dc2626','#7f1d1d',this)"></button>
+        <button class="preset-ring" style="--ring:#f59e0b" onclick="applyPresetTheme('#1c160c','#f59e0b','#d97706','#78350f',this)"></button>
+        <button class="preset-ring" style="--ring:#06b6d4" onclick="applyPresetTheme('#0b191d','#06b6d4','#0891b2','#164e63',this)"></button>
+        <button class="preset-ring" style="--ring:#ec4899" onclick="applyPresetTheme('#1d0d16','#ec4899','#db2777','#831843',this)"></button>
+        <button class="preset-ring" style="--ring:#84cc16" onclick="applyPresetTheme('#141a0c','#84cc16','#65a30d','#365314',this)"></button>
+      </div>
+
+      <div class="color-slots">
+        <div class="slot-item">
+          <label class="slot-circle" id="slot-bg-preview" for="picker-bg"></label>
+          <input type="color" id="picker-bg" class="hidden" oninput="onCustomColorChange()">
+          <span>Фон</span>
+        </div>
+        <div class="slot-item">
+          <label class="slot-circle" id="slot-accent-preview" for="picker-accent"></label>
+          <input type="color" id="picker-accent" class="hidden" oninput="onCustomColorChange()">
+          <span>Акцент</span>
+        </div>
+        <div class="slot-item">
+          <label class="slot-circle" id="slot-msg-preview" for="picker-msg"></label>
+          <input type="color" id="picker-msg" class="hidden" oninput="onCustomColorChange()">
+          <span>Сообщения</span>
+        </div>
+      </div>
+
+      <div class="hex-box">
+        <input type="text" id="hex-input" value="#22c55e" maxlength="7" onchange="onHexInputChange()">
+      </div>
+
+      <div class="theme-modal-actions">
+        <button class="secondary-btn" onclick="resetThemeDefaults()">Сбросить</button>
+        <button class="primary-btn" style="max-width:140px;" onclick="closeThemeModal()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Панель разработчика (только для владельца) -->
+  <div id="dev-panel-screen" class="screen hidden">
+    <div class="top-bar">
+      <button class="icon-btn" onclick="goBack()">⬅</button>
+      <span class="top-title" style="flex:1;">Панель разработчика</span>
+      <button class="icon-btn" title="Обновить список" onclick="loadDevUsers()">🔄</button>
+    </div>
+    <div class="search-box">
+      <input type="text" id="devSearchInput" placeholder="Фильтр по имени, @нику или UID..." oninput="renderDevUsers()">
+    </div>
+    <div id="dev-stats" class="muted" style="padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--border);">Всего аккаунтов: 0</div>
+    <div id="dev-users-list" class="scroll-list"></div>
+  </div>
+
   <!-- Экран чата (личный или групповой) -->
   <div id="chat-screen" class="screen hidden">
     <div class="top-bar">
-      <button class="icon-btn" onclick="closeChat()">⬅</button>
+      <button class="icon-btn" onclick="goBack()">⬅</button>
       <div class="chat-header-info" onclick="openChatHeaderTarget()">
         <div id="peer-avatar" class="avatar-sm" style="width:40px;height:40px;font-size:16px;"></div>
         <div style="min-width:0;">
@@ -270,7 +298,7 @@
     </div>
   </div>
 
-  <!-- Контекстное меню сообщения (при нажатии на сообщение) -->
+  <!-- Контекстное меню сообщения -->
   <div id="msg-context-backdrop" class="context-backdrop hidden" onclick="closeMessageContextMenu()">
     <div class="context-menu" onclick="event.stopPropagation()">
       <button id="ctx-edit-btn" onclick="contextEditMessage()">✏️ Изменить</button>
