@@ -699,7 +699,10 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
     const fragment = document.createDocumentFragment();
     const updates = {};
     const rows = [];
-    snap.forEach((child) => rows.push({ key: child.key, m: child.val() || {} }));
+    snap.forEach((child) => {
+      const m = child.val() || {};
+      if (m.sender) rows.push({ key: child.key, m }); // пропускаем пустые записи
+    }); // фигурные скобки важны: return true останавливает forEach
 
     for (const { key, m } of rows) {
       const isMine = m.sender === myUid;
