@@ -510,12 +510,29 @@ window.switchMainTab = (tab) => {
   });
 };
 window.switchChatsTab = (tab) => {
+  const order = ['chats', 'friends', 'groups'];
+  const idx = Math.max(0, order.indexOf(tab));
   document.getElementById('tab-chats').classList.toggle('active', tab === 'chats');
   document.getElementById('tab-friends').classList.toggle('active', tab === 'friends');
   document.getElementById('tab-groups').classList.toggle('active', tab === 'groups');
-  document.getElementById('chat-list').classList.toggle('hidden', tab !== 'chats');
-  document.getElementById('friends-list').classList.toggle('hidden', tab !== 'friends');
-  document.getElementById('groups-list').classList.toggle('hidden', tab !== 'groups');
+
+  const indicator = document.getElementById('chats-tab-indicator');
+  if (indicator) indicator.style.transform = `translateX(${idx * 100}%)`;
+
+  const map = {
+    chats: document.getElementById('chat-list'),
+    friends: document.getElementById('friends-list'),
+    groups: document.getElementById('groups-list')
+  };
+  Object.entries(map).forEach(([key, el]) => {
+    const isActive = key === tab;
+    el.classList.toggle('hidden', !isActive);
+    if (isActive) {
+      el.classList.remove('tab-vibe-enter');
+      void el.offsetWidth;
+      el.classList.add('tab-vibe-enter');
+    }
+  });
 };
 window.openSettings = () => { updateDevVisibility(); navigateToScreen('settings-screen'); };
 
@@ -710,7 +727,16 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
       meta.textContent = editedTag + formatTime(m.time) + (readTag ? ' ' + readTag : '');
       div.appendChild(meta);
 
-      div.onclick = (e) => { e.stopPropagation(); openMessageContextMenu(key, m.text || "", isMine, m.type === 'text'); };
+      div.onclick = (e) => {
+        if (e.target && e.target.tagName === 'AUDIO') return;
+        e.stopPropagation();
+        openMessageContextMenu(key, m.text || "", isMine, m.type === 'text');
+      };
+      div.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openMessageContextMenu(key, m.text || "", isMine, m.type === 'text');
+      };
       fragment.appendChild(div);
     }
 
@@ -730,9 +756,9 @@ window.openChatHeaderTarget = () => {
 
 function openMessageContextMenu(key, text, isMine, isText) {
   contextMsgKey = key; contextMsgText = text; contextMsgIsMine = isMine; contextMsgIsText = isText;
-  document.getElementById('ctx-edit-btn').classList.toggle('hidden', !(isMine && isText));
-  document.getElementById('ctx-delete-btn').classList.toggle('hidden', !isMine);
   if (!isMine) return;
+  document.getElementById('ctx-edit-btn').classList.toggle('hidden', !isText);
+  document.getElementById('ctx-delete-btn').classList.remove('hidden');
   document.getElementById('msg-context-backdrop').classList.remove('hidden');
 }
 window.closeMessageContextMenu = () => document.getElementById('msg-context-backdrop').classList.add('hidden');

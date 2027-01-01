@@ -71,10 +71,11 @@
         <button onclick="findUser()">Найти</button>
       </div>
       <div id="search-results" class="scroll-list hidden"></div>
-      <div class="tabs">
+      <div class="tabs" id="chats-tabs">
         <button id="tab-chats" class="tab-btn active" onclick="switchChatsTab('chats')">Чаты</button>
         <button id="tab-friends" class="tab-btn" onclick="switchChatsTab('friends')">Друзья</button>
         <button id="tab-groups" class="tab-btn" onclick="switchChatsTab('groups')">Группы</button>
+        <div class="tab-indicator" id="chats-tab-indicator"></div>
       </div>
       <div id="chat-list" class="scroll-list"></div>
       <div id="friends-list" class="scroll-list hidden"></div>
