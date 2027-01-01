@@ -694,6 +694,7 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
 
   chatRef.on('value', async (snap) => {
     if (currentChatRef !== chatRef) return;
+    try {
     const box = document.getElementById('messages');
     const fragment = document.createDocumentFragment();
     const updates = {};
@@ -708,9 +709,13 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
       div.className = 'msg ' + (isMine ? 'mine' : 'other');
 
       if (activeGroupId && !isMine) {
-        const senderP = await getUserProfileCached(m.sender);
+        let senderName = 'Участник';
+        try {
+          const senderP = await getUserProfileCached(m.sender);
+          if (senderP && senderP.name) senderName = senderP.name;
+        } catch (e) {}
         const sEl = document.createElement('div'); sEl.className = 'msg-sender';
-        sEl.textContent = senderP.name || 'Участник'; div.appendChild(sEl);
+        sEl.textContent = senderName; div.appendChild(sEl);
       }
 
       if (m.type === 'photo' && typeof m.photo === 'string') {
@@ -743,6 +748,9 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
     if (Object.keys(updates).length > 0) currentChatRef.update(updates).catch(() => {});
     box.replaceChildren(fragment);
     box.scrollTop = box.scrollHeight;
+    } catch (err) {
+      console.error('Chat render error:', err);
+    }
   });
 }
 
