@@ -694,6 +694,8 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
 
   chatRef.on('value', async (snap) => {
     if (currentChatRef !== chatRef) return;
+    const subEl = document.getElementById('peer-username');
+    if (subEl) subEl.textContent = 'msgs: ' + snap.numChildren() + ' | ' + String(myUid || '').slice(0, 6);
     try {
     const box = document.getElementById('messages');
     const fragment = document.createDocumentFragment();
@@ -750,6 +752,8 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
     box.scrollTop = box.scrollHeight;
     } catch (err) {
       console.error('Chat render error:', err);
+      const box = document.getElementById('messages');
+      if (box) box.textContent = 'ERR: ' + (err && err.message ? err.message : err);
     }
   });
 }
