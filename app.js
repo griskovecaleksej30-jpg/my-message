@@ -1,7 +1,6 @@
 // === НАСТРОЙКА ДОСТУПА К ПАНЕЛИ РАЗРАБОТЧИКА ===
-// Укажи здесь свой username (без @, в нижнем регистре) или свой Firebase UID
-const DEV_USERNAMES = ['funban']; // <-- замени на свой @username
-const DEV_UIDS = [];             // <-- при желании можно указать свой Firebase UID
+const DEV_USERNAMES = ['funban', 'admin'];
+const DEV_UIDS = [];
 
 function isDeveloper() {
   if (!myUid) return false;
@@ -27,16 +26,16 @@ let regAvatarBase64 = "", editAvatarBase64 = "";
 let editingMsgKey = null, contextMsgKey = null, contextMsgText = "", contextMsgIsMine = false, contextMsgIsText = false;
 let friendsCache = {};
 let chatsCache = {};
+let allUsersCache = {};
 let currentMainTab = 'chats';
 let searchDebounceTimer = null;
 let devUsersList = [];
 
-// --- Навигация с поддержкой кнопки/жеста «Назад» ---
 let screenStack = ['main-app'];
 let handlingPopState = false;
 
 function showOnlyScreen(screenId) {
-  ['main-app', 'edit-profile-screen', 'user-profile-screen', 'settings-screen', 'dev-panel-screen', 'chat-screen'].forEach((id) => {
+  ['main-app', 'edit-profile-screen', 'user-profile-screen', 'group-info-screen', 'settings-screen', 'dev-panel-screen', 'chat-screen'].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', id !== screenId);
   });
@@ -61,30 +60,21 @@ window.goBack = () => {
 };
 
 function applyPopStateBack() {
-  // Сначала закрываем открытые модалки, если есть
-  const themeModal = document.getElementById('theme-modal-backdrop');
-  if (themeModal && !themeModal.classList.contains('hidden')) {
-    themeModal.classList.add('hidden');
-    return true;
+  for (const id of ['theme-modal-backdrop', 'msg-context-backdrop', 'group-modal']) {
+    const el = document.getElementById(id);
+    if (el && !el.classList.contains('hidden')) {
+      el.classList.add('hidden');
+      return true;
+    }
   }
-  const msgMenu = document.getElementById('msg-context-backdrop');
-  if (msgMenu && !msgMenu.classList.contains('hidden')) {
-    msgMenu.classList.add('hidden');
-    return true;
-  }
-  const groupModal = document.getElementById('group-modal');
-  if (groupModal && !groupModal.classList.contains('hidden')) {
-    groupModal.classList.add('hidden');
-    return true;
-  }
-
   if (screenStack.length > 1) {
-    const popped = screenStack.pop();
-    if (popped === 'chat-screen') {
+    const currentScreen = screenStack[screenStack.length - 1];
+    if (currentScreen === 'chat-screen') {
       if (currentChatRef) currentChatRef.off();
       currentChatRef = null; activePeerUid = null; activeGroupId = null;
       cancelEdit();
     }
+    screenStack.pop();
     showOnlyScreen(screenStack[screenStack.length - 1]);
     return true;
   }
@@ -98,7 +88,6 @@ window.addEventListener('popstate', () => {
   handlingPopState = false;
 });
 
-// --- Кэширование профилей и фотографий ---
 const PROFILE_CACHE_KEY = 'messenger_profiles_cache_v1';
 const PROFILE_CACHE_TTL = 1000 * 60 * 30;
 let profileCache = {};
@@ -115,6 +104,7 @@ function saveProfileCache() {
 }
 function cacheUserProfile(uid, profile) {
   if (!uid || !profile) return;
+  allUsersCache[uid] = profile;
   profileCache[uid] = { data: profile, cachedAt: Date.now() };
   saveProfileCache();
 }
@@ -122,6 +112,7 @@ async function getUserProfileCached(uid, forceRefresh = false) {
   if (!uid) return { name: 'Пользователь', username: 'user', avatar: '' };
   const entry = profileCache[uid];
   if (!forceRefresh && entry && entry.data && (Date.now() - entry.cachedAt < PROFILE_CACHE_TTL)) {
+    allUsersCache[uid] = entry.data;
     return entry.data;
   }
   const snap = await db.ref('users/' + uid).once('value');
@@ -207,14 +198,7 @@ window.handleEditAvatar = (e) => {
   });
 };
 
-// --- Тема и отдельное окно выбора цветов ---
-let themeState = {
-  mode: 'dark',
-  bg: '#0f1412',
-  accent: '#22c55e',
-  dark: '#16a34a',
-  msgMine: '#1b5e38'
-};
+let themeState = { mode: 'dark', bg: '#0f1412', accent: '#22c55e', dark: '#16a34a', msgMine: '#1b5e38' };
 
 function syncThemeUI() {
   document.body.classList.toggle('light', themeState.mode === 'light');
@@ -241,36 +225,22 @@ function loadPreferences() {
   } catch (e) {}
   syncThemeUI();
 }
-
-function savePreferences() {
-  localStorage.setItem('app_theme_v2', JSON.stringify(themeState));
-  syncThemeUI();
-}
-
-window.openThemeModal = () => {
-  document.getElementById('theme-modal-backdrop').classList.remove('hidden');
-};
-window.closeThemeModal = () => {
-  document.getElementById('theme-modal-backdrop').classList.add('hidden');
-};
-
+function savePreferences() { localStorage.setItem('app_theme_v2', JSON.stringify(themeState)); syncThemeUI(); }
+window.openThemeModal = () => document.getElementById('theme-modal-backdrop').classList.remove('hidden');
+window.closeThemeModal = () => document.getElementById('theme-modal-backdrop').classList.add('hidden');
 window.setThemeMode = (mode) => {
   themeState.mode = mode;
   if (mode === 'light' && themeState.bg === '#0f1412') themeState.bg = '#f1f6f3';
   if (mode === 'dark' && themeState.bg === '#f1f6f3') themeState.bg = '#0f1412';
   savePreferences();
 };
-
 window.applyPresetTheme = (bg, accent, dark, msgMine, el) => {
   themeState.bg = themeState.mode === 'light' ? '#f1f6f3' : bg;
-  themeState.accent = accent;
-  themeState.dark = dark;
-  themeState.msgMine = msgMine;
+  themeState.accent = accent; themeState.dark = dark; themeState.msgMine = msgMine;
   document.querySelectorAll('.preset-ring').forEach(r => r.classList.remove('active'));
   if (el) el.classList.add('active');
   savePreferences();
 };
-
 window.onCustomColorChange = () => {
   themeState.bg = document.getElementById('picker-bg').value;
   themeState.accent = document.getElementById('picker-accent').value;
@@ -278,17 +248,11 @@ window.onCustomColorChange = () => {
   themeState.dark = themeState.accent;
   savePreferences();
 };
-
 window.onHexInputChange = () => {
   let val = document.getElementById('hex-input').value.trim();
   if (!val.startsWith('#')) val = '#' + val;
-  if (/^#[0-9a-fA-F]{6}$/.test(val)) {
-    themeState.accent = val;
-    themeState.dark = val;
-    savePreferences();
-  }
+  if (/^#[0-9a-fA-F]{6}$/.test(val)) { themeState.accent = val; themeState.dark = val; savePreferences(); }
 };
-
 window.resetThemeDefaults = () => {
   themeState = { mode: 'dark', bg: '#0f1412', accent: '#22c55e', dark: '#16a34a', msgMine: '#1b5e38' };
   savePreferences();
@@ -401,9 +365,7 @@ window.loginWithGoogle = async () => {
 
 window.logoutUser = async () => {
   if (currentChatRef) currentChatRef.off();
-  currentChatRef = null;
-  activePeerUid = null;
-  activeGroupId = null;
+  currentChatRef = null; activePeerUid = null; activeGroupId = null;
   await auth.signOut();
   screenStack = ['main-app'];
   showOnlyScreen('reg-screen');
@@ -417,6 +379,7 @@ function startMainApp() {
   showOnlyScreen('main-app');
   renderYouTubeProfile();
   updateDevVisibility();
+  listenAllUsersCache();
   listenFriends();
   listenUserChats();
   if (typeof window.listenGroups === 'function') window.listenGroups();
@@ -424,12 +387,24 @@ function startMainApp() {
   if (typeof window.listenIncomingAndHistoryCalls === 'function') window.listenIncomingAndHistoryCalls();
 }
 
+function listenAllUsersCache() {
+  db.ref('users').on('value', (snap) => {
+    allUsersCache = {};
+    snap.forEach((child) => {
+      allUsersCache[child.key] = child.val() || {};
+      cacheUserProfile(child.key, allUsersCache[child.key]);
+    });
+    if (typeof window.renderGroupInfoMembers === 'function' && activeGroupData) {
+      window.renderGroupInfoMembers(activeGroupData);
+    }
+  });
+}
+
 function updateDevVisibility() {
   const row = document.getElementById('dev-entry-row');
   if (row) row.classList.toggle('hidden', !isDeveloper());
 }
 
-// --- Профиль в стиле YouTube ---
 function renderYouTubeProfile() {
   renderAvatar(document.getElementById('yt-avatar'), myProfile);
   document.getElementById('yt-name').textContent = myProfile.name || "Пользователь";
@@ -471,7 +446,7 @@ window.saveMyProfile = async () => {
     renderYouTubeProfile();
     updateDevVisibility();
     status.textContent = "Профиль сохранён ✓";
-    setTimeout(() => { window.goBack(); }, 600);
+    setTimeout(() => { window.goBack(); }, 500);
   } catch (e) { status.textContent = "Ошибка: " + e.message; }
 };
 
@@ -481,34 +456,27 @@ window.openDevPanel = async () => {
   navigateToScreen('dev-panel-screen');
   await loadDevUsers();
 };
-
 window.loadDevUsers = async () => {
   if (!isDeveloper()) return;
-  const snap = await db.ref('users').once('value');
-  devUsersList = [];
-  snap.forEach((child) => {
-    const p = child.val() || {};
-    devUsersList.push({ uid: child.key, ...p });
-  });
-  devUsersList.sort((a, b) => (a.username || '').localeCompare(b.username || ''));
-  renderDevUsers();
+  try {
+    const snap = await db.ref('users').once('value');
+    devUsersList = [];
+    snap.forEach((child) => { devUsersList.push({ uid: child.key, ...(child.val() || {}) }); });
+    devUsersList.sort((a, b) => (a.username || '').localeCompare(b.username || ''));
+    renderDevUsers();
+  } catch (e) {
+    alert("Ошибка загрузки пользователей: " + e.message);
+  }
 };
-
 window.renderDevUsers = () => {
   const box = document.getElementById('dev-users-list');
   const q = (document.getElementById('devSearchInput').value || '').trim().toLowerCase();
   const filtered = devUsersList.filter(u =>
-    !q ||
-    (u.name || '').toLowerCase().includes(q) ||
-    (u.username || '').toLowerCase().includes(q) ||
-    (u.uid || '').toLowerCase().includes(q)
+    !q || (u.name || '').toLowerCase().includes(q) || (u.username || '').toLowerCase().includes(q) || (u.uid || '').toLowerCase().includes(q)
   );
   document.getElementById('dev-stats').textContent = `Всего аккаунтов: ${devUsersList.length} (показано: ${filtered.length})`;
   box.replaceChildren();
-  if (filtered.length === 0) {
-    box.innerHTML = '<p class="empty-state">Аккаунты не найдены</p>';
-    return;
-  }
+  if (filtered.length === 0) { box.innerHTML = '<p class="empty-state">Аккаунты не найдены</p>'; return; }
   const fragment = document.createDocumentFragment();
   filtered.forEach((u) => {
     const card = document.createElement('div'); card.className = 'dev-user-card';
@@ -517,13 +485,10 @@ window.renderDevUsers = () => {
     const info = document.createElement('div'); info.className = 'list-info';
     const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = u.name || '(без имени)';
     const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = `@${u.username || 'user'} • ${u.uid}`;
-    info.append(nm, sub);
-    top.append(av, info);
-
+    info.append(nm, sub); top.append(av, info);
     const actions = document.createElement('div'); actions.className = 'dev-user-actions';
     const openBtn = document.createElement('button'); openBtn.className = 'secondary-btn'; openBtn.textContent = 'Профиль';
     openBtn.onclick = () => openUserProfile(u.uid, u);
-
     const delBtn = document.createElement('button'); delBtn.className = 'danger-btn'; delBtn.textContent = 'Удалить из БД';
     delBtn.disabled = u.uid === myUid;
     delBtn.onclick = async () => {
@@ -532,14 +497,11 @@ window.renderDevUsers = () => {
       await db.ref('users/' + u.uid).remove();
       await loadDevUsers();
     };
-    actions.append(openBtn, delBtn);
-    card.append(top, actions);
-    fragment.appendChild(card);
+    actions.append(openBtn, delBtn); card.append(top, actions); fragment.appendChild(card);
   });
   box.appendChild(fragment);
 };
 
-// Навигация
 window.switchMainTab = (tab) => {
   currentMainTab = tab;
   ['chats', 'calls', 'profile'].forEach(t => {
@@ -547,7 +509,6 @@ window.switchMainTab = (tab) => {
     document.getElementById('nav-' + t).classList.toggle('active', t === tab);
   });
 };
-
 window.switchChatsTab = (tab) => {
   document.getElementById('tab-chats').classList.toggle('active', tab === 'chats');
   document.getElementById('tab-friends').classList.toggle('active', tab === 'friends');
@@ -556,20 +517,14 @@ window.switchChatsTab = (tab) => {
   document.getElementById('friends-list').classList.toggle('hidden', tab !== 'friends');
   document.getElementById('groups-list').classList.toggle('hidden', tab !== 'groups');
 };
+window.openSettings = () => { updateDevVisibility(); navigateToScreen('settings-screen'); };
 
-window.openSettings = () => {
-  updateDevVisibility();
-  navigateToScreen('settings-screen');
-};
-
-// Умный поиск
 window.onSearchInput = () => {
   clearTimeout(searchDebounceTimer);
   const val = document.getElementById('searchInput').value.trim();
   if (!val) { document.getElementById('search-results').classList.add('hidden'); return; }
-  searchDebounceTimer = setTimeout(() => window.findUser(), 250);
+  searchDebounceTimer = setTimeout(() => window.findUser(), 220);
 };
-
 window.findUser = async () => {
   const rawQuery = document.getElementById('searchInput').value.trim().toLowerCase().replace(/^@+/, '');
   const box = document.getElementById('search-results');
@@ -584,15 +539,10 @@ window.findUser = async () => {
     const name = (p.name || '').toLowerCase();
     if (uname.includes(rawQuery) || name.includes(rawQuery)) {
       cacheUserProfile(uid, p);
-      let score = 3;
-      if (uname === rawQuery || name === rawQuery) score = 0;
-      else if (uname.startsWith(rawQuery) || name.startsWith(rawQuery)) score = 1;
-      matches.push({ uid, profile: p, score });
+      matches.push({ uid, profile: p });
     }
   });
-  matches.sort((a, b) => a.score - b.score);
-  box.replaceChildren();
-  box.classList.remove('hidden');
+  box.replaceChildren(); box.classList.remove('hidden');
   if (matches.length === 0) {
     const p = document.createElement('p'); p.className = 'muted'; p.style.padding = '8px 12px';
     p.textContent = "Никого не найдено"; box.appendChild(p); return;
@@ -623,12 +573,22 @@ function updateFriendBtn() {
   document.getElementById('up-friend-btn').textContent = friendsCache[viewedPeerUid] ? "Убрать из друзей" : "Добавить в друзья";
 }
 window.toggleFriend = async () => {
-  if (!viewedPeerUid) return;
-  const ref = db.ref('friends/' + myUid + '/' + viewedPeerUid);
-  if (friendsCache[viewedPeerUid]) await ref.remove(); else await ref.set(true);
-  updateFriendBtn();
+  if (!viewedPeerUid || !myUid) return;
+  try {
+    const ref = db.ref('friends/' + myUid + '/' + viewedPeerUid);
+    if (friendsCache[viewedPeerUid]) {
+      await ref.remove();
+      delete friendsCache[viewedPeerUid];
+    } else {
+      await ref.set(true);
+      friendsCache[viewedPeerUid] = true;
+    }
+    updateFriendBtn();
+  } catch (e) {
+    alert("Не удалось обновить друзей: " + e.message);
+  }
 };
-window.messageFromProfile = () => { openChat(viewedPeerUid, viewedPeerProfile); };
+window.messageFromProfile = () => openChat(viewedPeerUid, viewedPeerProfile);
 window.startCallFromProfile = () => { if (typeof window.startCall === 'function') window.startCall(viewedPeerUid, viewedPeerProfile); };
 
 function listenFriends() {
@@ -643,9 +603,18 @@ function listenFriends() {
       const item = document.createElement('div'); item.className = 'list-item';
       const av = document.createElement('div'); av.className = 'avatar-sm'; renderAvatar(av, p);
       const info = document.createElement('div'); info.className = 'list-info';
-      const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = p.name;
-      const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = '@' + p.username;
-      info.append(nm, sub); item.append(av, info);
+      const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = p.name || p.username;
+      const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = '@' + (p.username || 'user');
+      info.append(nm, sub);
+
+      const actions = document.createElement('div'); actions.className = 'list-actions';
+      const callBtn = document.createElement('button'); callBtn.className = 'action-icon-btn'; callBtn.title = 'Позвонить'; callBtn.textContent = '📞';
+      callBtn.onclick = (e) => { e.stopPropagation(); if (typeof window.startCall === 'function') window.startCall(uid, p); };
+      const msgBtn = document.createElement('button'); msgBtn.className = 'action-icon-btn'; msgBtn.title = 'Написать'; msgBtn.textContent = '💬';
+      msgBtn.onclick = (e) => { e.stopPropagation(); openChat(uid, p); };
+      actions.append(callBtn, msgBtn);
+
+      item.append(av, info, actions);
       item.onclick = () => openUserProfile(uid, p);
       fragment.appendChild(item);
     }
@@ -666,8 +635,8 @@ function listenUserChats() {
       const av = document.createElement('div'); av.className = 'avatar-sm'; renderAvatar(av, p);
       const info = document.createElement('div'); info.className = 'list-info';
       const row = document.createElement('div'); row.className = 'list-row';
-      const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = p.name;
-      const tm = document.createElement('span'); tm.className = 'muted'; tm.textContent = formatTime(meta.time);
+      const nm = document.createElement('div'); nm.className = 'list-name'; nm.textContent = p.name || p.username;
+      const tm = document.createElement('span'); tm.className = 'list-time'; tm.textContent = formatTime(meta.time);
       row.append(nm, tm);
       const sub = document.createElement('div'); sub.className = 'list-sub'; sub.textContent = meta.lastText || '';
       info.append(row, sub); item.append(av, info);
@@ -692,7 +661,7 @@ function openGroupChat(groupId, groupData) {
   currentChatId = 'group_' + groupId;
   document.getElementById('chat-call-btn').classList.add('hidden');
   const memberCount = Object.keys(groupData.members || {}).length;
-  setupChatScreen(groupData.name || "Группа", memberCount + " участников • Настройки", { name: groupData.name || "Г", avatar: "" }, 'groupChats/' + groupId);
+  setupChatScreen(groupData.name || "Группа", memberCount + " участников • Нажми для инфо", { name: groupData.name || "Г", avatar: "" }, 'groupChats/' + groupId);
 }
 
 function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
@@ -703,9 +672,11 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
   navigateToScreen('chat-screen');
 
   if (currentChatRef) currentChatRef.off();
-  currentChatRef = db.ref(dbPath);
+  const chatRef = db.ref(dbPath);
+  currentChatRef = chatRef;
 
-  currentChatRef.on('value', async (snap) => {
+  chatRef.on('value', async (snap) => {
+    if (currentChatRef !== chatRef) return;
     const box = document.getElementById('messages');
     const fragment = document.createDocumentFragment();
     const updates = {};
@@ -721,21 +692,16 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
 
       if (activeGroupId && !isMine) {
         const senderP = await getUserProfileCached(m.sender);
-        const sEl = document.createElement('div');
-        sEl.className = 'msg-sender';
-        sEl.textContent = senderP.name || 'Участник';
-        div.appendChild(sEl);
+        const sEl = document.createElement('div'); sEl.className = 'msg-sender';
+        sEl.textContent = senderP.name || 'Участник'; div.appendChild(sEl);
       }
 
       if (m.type === 'photo' && typeof m.photo === 'string') {
-        const img = document.createElement('img'); img.src = m.photo; img.className = 'msg-photo';
-        div.appendChild(img);
+        const img = document.createElement('img'); img.src = m.photo; img.className = 'msg-photo'; div.appendChild(img);
       } else if (m.type === 'audio' && typeof m.audio === 'string') {
-        const audio = document.createElement('audio'); audio.controls = true; audio.src = m.audio;
-        div.appendChild(audio);
+        const audio = document.createElement('audio'); audio.controls = true; audio.src = m.audio; div.appendChild(audio);
       } else {
-        const textEl = document.createElement('div'); textEl.textContent = m.text || "";
-        div.appendChild(textEl);
+        const textEl = document.createElement('div'); textEl.textContent = m.text || ""; div.appendChild(textEl);
       }
 
       const meta = document.createElement('div'); meta.className = 'msg-meta';
@@ -744,23 +710,19 @@ function setupChatScreen(title, subtitle, avatarProfile, dbPath) {
       meta.textContent = editedTag + formatTime(m.time) + (readTag ? ' ' + readTag : '');
       div.appendChild(meta);
 
-      div.onclick = (e) => {
-        e.stopPropagation();
-        openMessageContextMenu(key, m.text || "", isMine, m.type === 'text');
-      };
-
+      div.onclick = (e) => { e.stopPropagation(); openMessageContextMenu(key, m.text || "", isMine, m.type === 'text'); };
       fragment.appendChild(div);
     }
 
-    if (Object.keys(updates).length > 0) currentChatRef.update(updates);
+    if (Object.keys(updates).length > 0) currentChatRef.update(updates).catch(() => {});
     box.replaceChildren(fragment);
     box.scrollTop = box.scrollHeight;
   });
 }
 
 window.openChatHeaderTarget = () => {
-  if (activeGroupId && typeof window.openGroupSettingsModal === 'function') {
-    window.openGroupSettingsModal(activeGroupId, activeGroupData);
+  if (activeGroupId && typeof window.openGroupInfoScreen === 'function') {
+    window.openGroupInfoScreen(activeGroupId, activeGroupData);
   } else if (activePeerUid) {
     openUserProfile(activePeerUid, activePeerProfile);
   }
@@ -770,12 +732,10 @@ function openMessageContextMenu(key, text, isMine, isText) {
   contextMsgKey = key; contextMsgText = text; contextMsgIsMine = isMine; contextMsgIsText = isText;
   document.getElementById('ctx-edit-btn').classList.toggle('hidden', !(isMine && isText));
   document.getElementById('ctx-delete-btn').classList.toggle('hidden', !isMine);
-  if (!isMine && !(isMine && isText)) return;
+  if (!isMine) return;
   document.getElementById('msg-context-backdrop').classList.remove('hidden');
 }
-window.closeMessageContextMenu = () => {
-  document.getElementById('msg-context-backdrop').classList.add('hidden');
-};
+window.closeMessageContextMenu = () => document.getElementById('msg-context-backdrop').classList.add('hidden');
 window.contextEditMessage = () => {
   closeMessageContextMenu();
   if (!contextMsgKey) return;
@@ -785,46 +745,46 @@ window.contextEditMessage = () => {
   document.getElementById('msgInput').focus();
 };
 window.contextDeleteMessage = async () => {
-  const key = contextMsgKey;
-  closeMessageContextMenu();
+  const key = contextMsgKey; closeMessageContextMenu();
   if (!currentChatRef || !key) return;
   await currentChatRef.child(key).remove();
 };
+window.cancelEdit = () => { editingMsgKey = null; document.getElementById('edit-banner').classList.add('hidden'); };
 
-window.cancelEdit = () => {
-  editingMsgKey = null;
-  document.getElementById('edit-banner').classList.add('hidden');
-};
-
-function updateChatSummary(lastText) {
+async function updateChatSummary(lastText) {
   const now = Date.now();
   if (activeGroupId) {
-    db.ref('groups/' + activeGroupId).update({ lastText, time: now });
+    await db.ref('groups/' + activeGroupId).update({ lastText, time: now });
     return;
   }
-  db.ref('userChats/' + myUid + '/' + activePeerUid).set({ lastText, time: now });
-  db.ref('userChats/' + activePeerUid + '/' + myUid).set({ lastText, time: now });
+  const payload = { lastText, time: now };
+  await db.ref('userChats/' + myUid + '/' + activePeerUid).set(payload);
+  await db.ref('userChats/' + activePeerUid + '/' + myUid).set(payload).catch(() => {});
 }
 
 window.sendMessage = async () => {
   const input = document.getElementById('msgInput');
   const text = input.value.trim();
   if (!text || !currentChatRef) return;
-  if (editingMsgKey) {
-    await currentChatRef.child(editingMsgKey).update({ text, edited: true });
-    cancelEdit();
-  } else {
-    await currentChatRef.push({ type: 'text', sender: myUid, text, time: Date.now(), read: false });
-    updateChatSummary(text);
+  try {
+    if (editingMsgKey) {
+      await currentChatRef.child(editingMsgKey).update({ text, edited: true });
+      cancelEdit();
+    } else {
+      input.value = "";
+      await currentChatRef.push({ type: 'text', sender: myUid, text, time: Date.now(), read: false });
+      await updateChatSummary(text);
+    }
+  } catch (e) {
+    alert("Ошибка отправки: " + e.message);
   }
-  input.value = "";
 };
 
 window.sendPhoto = (e) => {
   const file = e.target.files[0]; if (!file || !currentChatRef) return;
   compressImage(file, 720, 0.72, async (b64) => {
     await currentChatRef.push({ type: 'photo', sender: myUid, photo: b64, time: Date.now(), read: false });
-    updateChatSummary('📷 Фото');
+    await updateChatSummary('📷 Фото');
   });
   e.target.value = "";
 };
@@ -846,7 +806,7 @@ window.toggleRecord = async () => {
         reader.onloadend = async () => {
           if (currentChatRef) {
             await currentChatRef.push({ type: 'audio', sender: myUid, audio: reader.result, time: Date.now(), read: false });
-            updateChatSummary('🎤 Голосовое сообщение');
+            await updateChatSummary('🎤 Голосовое сообщение');
           }
         };
         reader.readAsDataURL(blob);

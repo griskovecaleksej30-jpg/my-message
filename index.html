@@ -65,7 +65,6 @@
     <div id="view-chats" class="screen">
       <div class="top-bar">
         <span class="top-title">Сообщения</span>
-        <button class="icon-btn" title="Создать группу" onclick="openCreateGroupModal()">➕</button>
       </div>
       <div class="search-box">
         <input type="text" id="searchInput" placeholder="Поиск по имени или @нику..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') findUser()">
@@ -80,6 +79,7 @@
       <div id="chat-list" class="scroll-list"></div>
       <div id="friends-list" class="scroll-list hidden"></div>
       <div id="groups-list" class="scroll-list hidden"></div>
+      <button type="button" class="fab-btn" title="Создать группу" aria-label="Создать группу" onclick="openCreateGroupModal()">+</button>
     </div>
 
     <!-- Раздел 2: Звонки -->
@@ -92,7 +92,7 @@
       </div>
     </div>
 
-    <!-- Раздел 3: Мой профиль (в стиле YouTube, без блока смены цветов) -->
+    <!-- Раздел 3: Мой профиль -->
     <div id="view-profile" class="screen hidden">
       <div class="top-bar">
         <span class="top-title">Профиль</span>
@@ -117,8 +117,7 @@
     <nav class="bottom-nav">
       <button id="nav-chats" class="nav-btn active" onclick="switchMainTab('chats')">
         <svg viewBox="0 0 24 24">
-          <rect x="2" y="5" width="20" height="14" rx="2"/>
-          <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 15h10"/>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
         </svg>
         <span>Чаты</span>
       </button>
@@ -175,6 +174,30 @@
           <button class="primary-btn" onclick="messageFromProfile()">Сообщение</button>
           <button class="secondary-btn" onclick="startCallFromProfile()">📞 Аудиозвонок</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Отдельная страница группы (информация, участники, редактирование) -->
+  <div id="group-info-screen" class="screen hidden">
+    <div class="top-bar">
+      <button class="icon-btn" onclick="goBack()">⬅</button>
+      <span class="top-title" style="flex:1;">О группе</span>
+      <button class="icon-btn" title="Редактировать группу" onclick="openEditActiveGroupModal()">✏️</button>
+    </div>
+    <div class="profile-body" style="align-items:stretch;gap:14px;">
+      <div class="profile-card" style="max-width:none;">
+        <div id="gi-avatar" class="avatar-lg" style="margin:0 auto 10px;"></div>
+        <h3 id="gi-name" style="margin:4px 0;">Группа</h3>
+        <div id="gi-count" class="muted">0 участников</div>
+        <div class="profile-actions">
+          <button class="primary-btn" onclick="openActiveGroupChatFromInfo()">Перейти в чат</button>
+          <button class="secondary-btn" onclick="openEditActiveGroupModal()">Добавить участников</button>
+        </div>
+      </div>
+      <div class="group-members-card">
+        <div class="group-members-title">Участники группы</div>
+        <div id="gi-members-list"></div>
       </div>
     </div>
   </div>
@@ -252,7 +275,7 @@
     </div>
   </div>
 
-  <!-- Панель разработчика (только для владельца) -->
+  <!-- Панель разработчика -->
   <div id="dev-panel-screen" class="screen hidden">
     <div class="top-bar">
       <button class="icon-btn" onclick="goBack()">⬅</button>
@@ -266,7 +289,7 @@
     <div id="dev-users-list" class="scroll-list"></div>
   </div>
 
-  <!-- Экран чата (личный или групповой) -->
+  <!-- Экран чата -->
   <div id="chat-screen" class="screen hidden">
     <div class="top-bar">
       <button class="icon-btn" onclick="goBack()">⬅</button>
@@ -307,14 +330,15 @@
     </div>
   </div>
 
-  <!-- Модалка создания / настройки группы -->
+  <!-- Модалка создания / редактирования группы -->
   <div id="group-modal" class="context-backdrop hidden" onclick="closeGroupModal()">
     <div class="group-modal-card" onclick="event.stopPropagation()">
       <h3 id="group-modal-title" style="margin:0 0 12px;">Создать группу</h3>
       <input type="text" id="groupNameInput" class="input-field" placeholder="Название группы">
-      <div class="muted" style="margin-bottom:8px;">Выбери участников (из друзей):</div>
+      <div class="muted" style="margin-bottom:8px;">Выбери участников (можно из друзей или всех аккаунтов):</div>
       <div id="group-members-checklist" class="group-checklist"></div>
-      <div style="display:flex;gap:8px;margin-top:14px;">
+      <div id="group-modal-error" class="error-text"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
         <button class="secondary-btn" style="flex:1;" onclick="closeGroupModal()">Отмена</button>
         <button id="group-save-btn" class="primary-btn" style="flex:1;" onclick="saveGroupFromModal()">Создать</button>
       </div>
