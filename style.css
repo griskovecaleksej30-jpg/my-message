@@ -373,3 +373,21 @@ button { font-family: inherit; outline: none; }
 }
 .fab-btn:hover { background: var(--accent-dark); }
 .fab-btn:active { transform: scale(0.95); }
+
+
+/* v9 chat list stability fix */
+#messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+#messages .msg {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  max-width: 82%;
+  height: auto;
+  min-height: 36px;
+}
